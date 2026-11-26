@@ -1213,3 +1213,78 @@ button {
   stroke: #111111;
   stroke-width: 2;
 }
+/* Plain Google Docs / Notepad Composer (text color only, zero word boxes) */
+.notepad-sheet {
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 20px 22px;
+  margin-bottom: 14px;
+  background: var(--bg);
+  cursor: text;
+}
+
+.notepad-starter {
+  margin: 0 0 12px;
+  font-size: 16px;
+  line-height: 1.75;
+  color: #6b7280;
+}
+
+.notepad-input-layer {
+  position: relative;
+  min-height: 112px;
+}
+
+.notepad-mirror,
+.notepad-textarea {
+  font-family: var(--font-sans);
+  font-size: 16px;
+  line-height: 1.75;
+  letter-spacing: normal;
+  white-space: pre-wrap;
+  word-wrap: break-word;
+  overflow-wrap: break-word;
+  padding: 0;
+  margin: 0;
+  border: 0;
+  width: 100%;
+}
+
+.notepad-mirror {
+  pointer-events: none;
+  min-height: 112px;
+  color: var(--text);
+}
+
+.notepad-textarea {
+  position: absolute;
+  inset: 0;
+  height: 100%;
+  resize: none;
+  background: transparent;
+  color: transparent;
+  caret-color: var(--text);
+  outline: none;
+  overflow: hidden;
+}
+
+.notepad-textarea::selection {
+  background: rgba(59, 130, 246, 0.22);
+  color: transparent;
+}
+
+.notepad-text-typed {
+  color: var(--text);
+}
+
+.notepad-text-tab {
+  color: var(--ai-accent);
+}
+
+.notepad-text-ghost {
+  color: #9ca3af;
+}
+
+.notepad-placeholder {
+  color: #a3a3a3;
+}

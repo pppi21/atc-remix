@@ -1,8 +1,18 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { GitBranchPlus, Maximize2, Minimize2, RotateCcw, ZoomIn, ZoomOut } from 'lucide-react'
+import { Maximize2, Minimize2, RotateCcw, ZoomIn, ZoomOut } from 'lucide-react'
 import { PIECE_2_STARTER } from '../content/prose'
 import { mockTreeEngine } from '../data/mockTreeEngine'
-import type { CommittedTreeNode, PredictionBranch, PredictorEngine } from '../types/project'
+import {
+  createWordTrie,
+  getPathIds,
+  getPathWords,
+  ROOT_ID,
+  setNodePredictions,
+  splitCommittedAndDraft,
+  syncWordsIntoTrie,
+  tokenizeForNotepad,
+} from '../data/trie'
+import type { PredictionBranch, PredictorEngine, WordTrie } from '../types/project'
 
 interface DecisionTreeWorkbenchProps {
   engine?: PredictorEngine
@@ -22,30 +32,12 @@ interface LayoutNode {
   children: LayoutNode[]
 }
 
-const ROOT_ID = 'root'
 const NODE_H = 20
 const ROW_STEP = 25
 const GAP_X = 12
 
 function measurePillWidth(word: string): number {
   return Math.max(22, Math.round(word.length * 6.2 + 12))
-}
-
-function getPathIds(nodesMap: Record<string, CommittedTreeNode>, leafId: string): string[] {
-  const path: string[] = []
-  let curr: string | null = leafId
-  while (curr) {
-    path.push(curr)
-    curr = nodesMap[curr]?.parentId ?? null
-  }
-  return path.reverse()
-}
-
-function getPathWords(nodesMap: Record<string, CommittedTreeNode>, nodeId: string): string[] {
-  return getPathIds(nodesMap, nodeId)
-    .slice(1) // exclude root
-    .map((id) => nodesMap[id]?.word ?? '')
-    .filter(Boolean)
 }
 
 function buildPredictionChain(
@@ -59,7 +51,6 @@ function buildPredictionChain(
   const pct = branch.probability < 0.01 ? '<1%' : `${Math.round(branch.probability * 100)}%`
   let tail: LayoutNode | null = null
 
-  // Strictly linear chain: prediction nodes never branch
   for (let i = words.length - 1; i >= 0; i--) {
     const w = words[i]
     const node: LayoutNode = {
@@ -81,20 +72,20 @@ function buildPredictionChain(
 
 function buildVisibleTree(
   nodeId: string,
-  nodesMap: Record<string, CommittedTreeNode>,
+  trie: WordTrie,
   inspectedId: string,
   activePathSet: Set<string>
 ): LayoutNode {
-  const node = nodesMap[nodeId]
-  const committedChildren = node.children
-    .filter((cid) => Boolean(nodesMap[cid]))
-    .map((cid) => buildVisibleTree(cid, nodesMap, inspectedId, activePathSet))
+  const node = trie[nodeId]
+  const childIds = Object.values(node.children).filter((cid) => Boolean(trie[cid]))
+  const committedChildren = childIds.map((cid) =>
+    buildVisibleTree(cid, trie, inspectedId, activePathSet)
+  )
 
-  // Show model predictions ONLY from the inspected node OR leaves at the edge of the tree
-  const isLeaf = committedChildren.length === 0
-  const showPredictions = nodeId === inspectedId || isLeaf
-
+  // Predictions branch only off the inspected node or leaves at the edge of the tree
+  const showPredictions = nodeId === inspectedId || committedChildren.length === 0
   const predictionChildren: LayoutNode[] = []
+
   if (showPredictions) {
     node.predictions.forEach((branch, idx) => {
       const chainRoot = buildPredictionChain(nodeId, branch, idx)
@@ -125,7 +116,7 @@ function layoutTree(root: LayoutNode): {
 
   function assignY(n: LayoutNode) {
     if (n.children.length === 0) {
-      n.y = 20 + nextRow * ROW_STEP
+      n.y = 18 + nextRow * ROW_STEP
       nextRow++
       return
     }
@@ -140,17 +131,17 @@ function layoutTree(root: LayoutNode): {
   }
 
   assignY(root)
-  assignX(root, 16)
+  assignX(root, 14)
 
   const flatNodes: LayoutNode[] = []
   const flatEdges: Array<{ from: LayoutNode; to: LayoutNode }> = []
   let maxX = 480
-  let maxY = 220
+  let maxY = 200
 
   function collect(n: LayoutNode) {
     flatNodes.push(n)
-    maxX = Math.max(maxX, n.x + n.width + 24)
-    maxY = Math.max(maxY, n.y + NODE_H + 20)
+    maxX = Math.max(maxX, n.x + n.width + 20)
+    maxY = Math.max(maxY, n.y + NODE_H + 16)
     for (const c of n.children) {
       flatEdges.push({ from: n, to: c })
       collect(c)
@@ -161,225 +152,132 @@ function layoutTree(root: LayoutNode): {
   return { nodes: flatNodes, edges: flatEdges, width: maxX, height: maxY }
 }
 
-function createInitialTree(): Record<string, CommittedTreeNode> {
-  return {
-    [ROOT_ID]: {
-      id: ROOT_ID,
-      parentId: null,
-      word: '…by hand.',
-      origin: 'root',
-      children: [],
-      predictions: [],
-    },
-  }
-}
-
 export function DecisionTreeWorkbench({ engine = mockTreeEngine }: DecisionTreeWorkbenchProps) {
-  const [nodesMap, setNodesMap] = useState<Record<string, CommittedTreeNode>>(createInitialTree)
+  const [text, setText] = useState('')
+  const [trie, setTrie] = useState<WordTrie>(createWordTrie)
   const [cursorNodeId, setCursorNodeId] = useState<string>(ROOT_ID)
   const [inspectedNodeId, setInspectedNodeId] = useState<string>(ROOT_ID)
-  const [draftWord, setDraftWord] = useState('')
   const [expandedCanvas, setExpandedCanvas] = useState(false)
   const [zoom, setZoom] = useState(1)
   const [pan, setPan] = useState({ x: 0, y: 0 })
 
-  const inputRef = useRef<HTMLInputElement | null>(null)
+  const textareaRef = useRef<HTMLTextAreaElement | null>(null)
   const draggingRef = useRef<{ startX: number; startY: number; panX: number; panY: number } | null>(null)
-  const epochRef = useRef(0)
-  const nodesRef = useRef(nodesMap)
+  const trieRef = useRef(trie)
   const idCounterRef = useRef(1)
+  const pendingNodeIdsRef = useRef<Set<string>>(new Set())
 
   useEffect(() => {
-    nodesRef.current = nodesMap
-  }, [nodesMap])
+    trieRef.current = trie
+  }, [trie])
 
-  // Load initial predictions on root
-  useEffect(() => {
-    let active = true
-    const epoch = ++epochRef.current
-    void engine.predictNext(PIECE_2_STARTER.text).then((res) => {
-      if (!active || epoch !== epochRef.current) return
-      setNodesMap((prev) => ({
-        ...prev,
-        [ROOT_ID]: { ...prev[ROOT_ID], predictions: res.branches },
-      }))
-    })
-    return () => {
-      active = false
-    }
-  }, [engine])
+  const nextId = useCallback(() => `n-${idCounterRef.current++}`, [])
 
-  const activePathIds = useMemo(() => getPathIds(nodesMap, cursorNodeId), [nodesMap, cursorNodeId])
-  const activePathSet = useMemo(() => new Set(activePathIds), [activePathIds])
-  const activeWords = useMemo(
-    () => activePathIds.slice(1).map((id) => nodesMap[id]).filter(Boolean),
-    [activePathIds, nodesMap]
-  )
-
-  const cursorNode = nodesMap[cursorNodeId] ?? nodesMap[ROOT_ID]
-  const ghostBranch = cursorNode.predictions[0] ?? null
-
-  const visibleGhostText = useMemo(() => {
-    if (!ghostBranch) return ''
-    if (!draftWord) return ghostBranch.fullContinuation
-    const lowerDraft = draftWord.toLowerCase()
-    if (ghostBranch.fullContinuation.toLowerCase().startsWith(lowerDraft)) {
-      return ghostBranch.fullContinuation.slice(draftWord.length)
-    }
-    return ''
-  }, [ghostBranch, draftWord])
-
-  const commitWordUnder = useCallback(
-    async (parentId: string, rawWord: string, origin: 'typed' | 'tab'): Promise<string> => {
-      const word = rawWord.trim()
-      if (!word) return parentId
-
-      const currentMap = nodesRef.current
-      const parent = currentMap[parentId]
-      if (!parent) return parentId
-
-      // Reuse an existing committed child with the same word so revisiting a path merges cleanly
-      const existingChildId = parent.children.find(
-        (cid) => currentMap[cid]?.word === word
-      )
-      if (existingChildId) {
-        setCursorNodeId(existingChildId)
-        setInspectedNodeId(existingChildId)
-        return existingChildId
-      }
-
-      const newId = `n-${idCounterRef.current++}`
-      const nextNode: CommittedTreeNode = {
-        id: newId,
-        parentId,
-        word,
-        origin,
-        children: [],
-        predictions: [],
-      }
-
-      const updatedMap: Record<string, CommittedTreeNode> = {
-        ...currentMap,
-        [parentId]: {
-          ...parent,
-          children: [...parent.children, newId],
-        },
-        [newId]: nextNode,
-      }
-
-      nodesRef.current = updatedMap
-      setNodesMap(updatedMap)
-      setCursorNodeId(newId)
-      setInspectedNodeId(newId)
-
-      const epoch = ++epochRef.current
-      const fullText = `${PIECE_2_STARTER.text} ${getPathWords(updatedMap, newId).join(' ')}`
+  const ensurePredictions = useCallback(
+    async (nodeId: string, snapshotTrie: WordTrie) => {
+      const node = snapshotTrie[nodeId]
+      if (!node || node.predictions.length > 0 || pendingNodeIdsRef.current.has(nodeId)) return
+      pendingNodeIdsRef.current.add(nodeId)
+      const pathText = getPathWords(snapshotTrie, nodeId).join(' ')
+      const fullText = pathText ? `${PIECE_2_STARTER.text} ${pathText}` : PIECE_2_STARTER.text
       const pred = await engine.predictNext(fullText)
-      if (epoch !== epochRef.current) return newId
+      pendingNodeIdsRef.current.delete(nodeId)
 
-      setNodesMap((prev) => {
-        const target = prev[newId]
-        if (!target) return prev
-        const next = { ...prev, [newId]: { ...target, predictions: pred.branches } }
-        nodesRef.current = next
+      setTrie((prev) => {
+        if (!prev[nodeId]) return prev
+        const next = setNodePredictions(prev, nodeId, pred.branches)
+        trieRef.current = next
         return next
       })
-      return newId
     },
     [engine]
   )
 
-  const handleFastForward = useCallback(async () => {
-    const startNode = nodesRef.current[cursorNodeId]
-    const topBranch = startNode?.predictions[0]
-    if (!topBranch) return
+  // Seed root predictions on mount
+  useEffect(() => {
+    void ensurePredictions(ROOT_ID, trieRef.current)
+  }, [ensurePredictions])
 
-    const wordsToAdd = topBranch.fullContinuation.trim().split(/\s+/).filter(Boolean)
-    if (wordsToAdd.length === 0) return
+  const { committedWords, draftWord } = useMemo(() => splitCommittedAndDraft(text), [text])
+  const cursorNode = trie[cursorNodeId] ?? trie[ROOT_ID]
+  const topPrediction = cursorNode.predictions[0] ?? null
 
-    setDraftWord('')
-    let currentId = cursorNodeId
-    for (const w of wordsToAdd) {
-      currentId = await commitWordUnder(currentId, w, 'tab')
+  // Compute trailing ghost text (works both at word boundary and mid-word prefix)
+  const ghostSuffix = useMemo(() => {
+    if (!topPrediction) return ''
+    if (!draftWord) {
+      const needsSpace = text.length > 0 && !/\s$/.test(text)
+      return needsSpace ? ` ${topPrediction.fullContinuation}` : topPrediction.fullContinuation
     }
-    inputRef.current?.focus()
-  }, [commitWordUnder, cursorNodeId])
+    if (topPrediction.fullContinuation.toLowerCase().startsWith(draftWord.toLowerCase())) {
+      return topPrediction.fullContinuation.slice(draftWord.length)
+    }
+    return ''
+  }, [topPrediction, draftWord, text])
 
-  const handleInputChange = async (value: string) => {
-    if (/\s/.test(value)) {
-      const parts = value.split(/\s+/)
-      const trailingPartial = value.endsWith(' ') ? '' : (parts.pop() ?? '')
-      const wordsToCommit = parts.filter(Boolean)
-      setDraftWord(trailingPartial)
+  const syncComposerText = useCallback(
+    (nextText: string, tabFromWordIndex?: number) => {
+      setText(nextText)
+      const { committedWords: words } = splitCommittedAndDraft(nextText)
+      const { trie: updatedTrie, cursorNodeId: nextCursor, createdNodeIds } = syncWordsIntoTrie(
+        trieRef.current,
+        words,
+        'typed',
+        nextId,
+        tabFromWordIndex !== undefined
+          ? (idx) => (idx >= tabFromWordIndex ? 'tab' : 'typed')
+          : undefined
+      )
 
-      let currentId = cursorNodeId
-      for (const w of wordsToCommit) {
-        currentId = await commitWordUnder(currentId, w, 'typed')
+      trieRef.current = updatedTrie
+      setTrie(updatedTrie)
+      setCursorNodeId(nextCursor)
+      setInspectedNodeId(nextCursor)
+
+      for (const nid of createdNodeIds) {
+        void ensurePredictions(nid, updatedTrie)
       }
-      return
-    }
-    setDraftWord(value)
-  }
+      void ensurePredictions(nextCursor, updatedTrie)
+    },
+    [ensurePredictions, nextId]
+  )
 
-  const handleKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
-    if (e.key === 'Tab') {
+  const handleAcceptTab = useCallback(() => {
+    if (!ghostSuffix) return
+    const tabStartIndex = committedWords.length
+    const accepted = `${text}${ghostSuffix} `
+    syncComposerText(accepted, tabStartIndex)
+  }, [committedWords.length, ghostSuffix, syncComposerText, text])
+
+  const handleKeyDown = (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
+    if (e.key === 'Tab' && ghostSuffix) {
       e.preventDefault()
-      void handleFastForward()
-      return
-    }
-    if (e.key === 'Backspace' && draftWord === '' && cursorNodeId !== ROOT_ID) {
-      e.preventDefault()
-      // Move cursor up to parent WITHOUT deleting the saved branch from the tree
-      const curr = nodesRef.current[cursorNodeId]
-      if (!curr || !curr.parentId) return
-      setCursorNodeId(curr.parentId)
-      setInspectedNodeId(curr.parentId)
-      setDraftWord(curr.word)
-      return
-    }
-    if (e.key === 'Enter' && draftWord.trim()) {
-      e.preventDefault()
-      const w = draftWord.trim()
-      setDraftWord('')
-      void commitWordUnder(cursorNodeId, w, 'typed')
+      handleAcceptTab()
     }
   }
 
-  // Start another essay path from the root while preserving all previous paths in the tree
-  const handleNewPath = () => {
-    setDraftWord('')
+  const handleClear = () => {
+    const fresh = createWordTrie()
+    pendingNodeIdsRef.current.clear()
+    trieRef.current = fresh
+    setTrie(fresh)
+    setText('')
     setCursorNodeId(ROOT_ID)
     setInspectedNodeId(ROOT_ID)
-    setPan({ x: 0, y: 0 })
-    inputRef.current?.focus()
-  }
-
-  const handleClearTree = () => {
-    const epoch = ++epochRef.current
-    const fresh = createInitialTree()
-    nodesRef.current = fresh
-    setNodesMap(fresh)
-    setCursorNodeId(ROOT_ID)
-    setInspectedNodeId(ROOT_ID)
-    setDraftWord('')
     setZoom(1)
     setPan({ x: 0, y: 0 })
-    void engine.predictNext(PIECE_2_STARTER.text).then((res) => {
-      if (epoch !== epochRef.current) return
-      setNodesMap((prev) => ({
-        ...prev,
-        [ROOT_ID]: { ...prev[ROOT_ID], predictions: res.branches },
-      }))
-    })
-    inputRef.current?.focus()
+    void ensurePredictions(ROOT_ID, fresh)
+    textareaRef.current?.focus()
   }
 
-  // Build & lay out the tidy non-overlapping tree
+  const notepadSegments = useMemo(() => tokenizeForNotepad(text, trie), [text, trie])
+  const activePathSet = useMemo(() => new Set(getPathIds(trie, cursorNodeId)), [trie, cursorNodeId])
+
   const layout = useMemo(() => {
-    const safeInspected = nodesMap[inspectedNodeId] ? inspectedNodeId : cursorNodeId
-    const visibleRoot = buildVisibleTree(ROOT_ID, nodesMap, safeInspected, activePathSet)
+    const safeInspected = trie[inspectedNodeId] ? inspectedNodeId : cursorNodeId
+    const visibleRoot = buildVisibleTree(ROOT_ID, trie, safeInspected, activePathSet)
     return layoutTree(visibleRoot)
-  }, [nodesMap, inspectedNodeId, cursorNodeId, activePathSet])
+  }, [trie, inspectedNodeId, cursorNodeId, activePathSet])
 
   const handlePointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
     if ((e.target as HTMLElement).closest('[data-node-interactive="true"]')) return
@@ -406,81 +304,45 @@ export function DecisionTreeWorkbench({ engine = mockTreeEngine }: DecisionTreeW
     draggingRef.current = null
   }
 
-  const savedBranchCount = useMemo(() => {
-    return Object.values(nodesMap).filter((n) => n.id !== ROOT_ID && n.children.length === 0).length
-  }, [nodesMap])
-
   return (
     <section className="workbench-shell" aria-label="Piece 2: Interactive Decision Tree">
       <div className="workbench-header">
         <h3 className="workbench-title">{PIECE_2_STARTER.topicLabel}</h3>
-        <div className="workbench-header-actions">
-          <button
-            type="button"
-            className="btn-secondary"
-            onClick={handleNewPath}
-            title="Start a new continuation from the starter paragraph while keeping previous paths saved in the tree"
-          >
-            <GitBranchPlus size={13} aria-hidden="true" />
-            New path
-          </button>
-          <button type="button" className="btn-ghost" onClick={handleClearTree}>
-            <RotateCcw size={13} aria-hidden="true" />
-            Clear
-          </button>
-        </div>
+        <button type="button" className="btn-ghost" onClick={handleClear}>
+          <RotateCcw size={13} aria-hidden="true" />
+          Clear
+        </button>
       </div>
 
-      {/* Minimal Composer */}
-      <div className="essay-editor-card" onClick={() => inputRef.current?.focus()}>
-        <div className="essay-flow">
-          <span className="starter-prose">{PIECE_2_STARTER.text} </span>
+      {/* Plain Google Docs / Notepad Composer (text color only, zero word boxes) */}
+      <div className="notepad-sheet" onClick={() => textareaRef.current?.focus()}>
+        <p className="notepad-starter">{PIECE_2_STARTER.text}</p>
 
-          {activeWords.map((node) => (
-            <span key={node.id}>
-              <button
-                type="button"
-                className={`word-chip ${
-                  node.origin === 'tab' ? 'word-chip-ai' : 'word-chip-human'
-                } ${inspectedNodeId === node.id ? 'word-chip-selected' : ''}`}
-                onClick={(e) => {
-                  e.stopPropagation()
-                  setInspectedNodeId(node.id)
-                }}
+        <div className="notepad-input-layer">
+          <div className="notepad-mirror" aria-hidden="true">
+            {notepadSegments.map((seg, idx) => (
+              <span
+                key={idx}
+                className={seg.origin === 'tab' ? 'notepad-text-tab' : 'notepad-text-typed'}
               >
-                {node.word}
-              </button>{' '}
-            </span>
-          ))}
-
-          <span className="inline-input-wrap">
-            <input
-              ref={inputRef}
-              type="text"
-              className="inline-word-input"
-              value={draftWord}
-              onChange={(e) => void handleInputChange(e.target.value)}
-              onKeyDown={handleKeyDown}
-              placeholder={activeWords.length === 0 ? 'Continue writing…' : ''}
-              aria-label="Continue writing the essay"
-              size={Math.max(draftWord.length + 1, activeWords.length === 0 ? 16 : 2)}
-            />
-            {visibleGhostText && (
-              <span className="ghost-suggestion" aria-live="polite">
-                {visibleGhostText}
-                <button
-                  type="button"
-                  className="tab-pill"
-                  onClick={(e) => {
-                    e.stopPropagation()
-                    void handleFastForward()
-                  }}
-                >
-                  Tab
-                </button>
+                {seg.text}
               </span>
-            )}
-          </span>
+            ))}
+            {ghostSuffix && <span className="notepad-text-ghost">{ghostSuffix}</span>}
+            {!text && !ghostSuffix && <span className="notepad-placeholder">Continue writing…</span>}
+            {'\u200b'}
+          </div>
+
+          <textarea
+            ref={textareaRef}
+            className="notepad-textarea"
+            value={text}
+            onChange={(e) => syncComposerText(e.target.value)}
+            onKeyDown={handleKeyDown}
+            spellCheck={true}
+            rows={4}
+            aria-label="Continue writing the essay"
+          />
         </div>
       </div>
 
@@ -490,8 +352,7 @@ export function DecisionTreeWorkbench({ engine = mockTreeEngine }: DecisionTreeW
           <div className="tree-toolbar-left">
             <span className="tree-toolbar-title">Decision Tree</span>
             <span className="tree-toolbar-sub">
-              Click any node to inspect its predictions
-              {savedBranchCount > 1 ? ` · ${savedBranchCount} paths saved` : ''}
+              Click any node to inspect · Tab accepts gray text
             </span>
           </div>
           <div className="tree-toolbar-controls">
@@ -540,7 +401,6 @@ export function DecisionTreeWorkbench({ engine = mockTreeEngine }: DecisionTreeW
               transformOrigin: '0 0',
             }}
           >
-            {/* Edges */}
             {layout.edges.map(({ from, to }) => {
               const x1 = from.x + from.width
               const y1 = from.y
@@ -571,7 +431,6 @@ export function DecisionTreeWorkbench({ engine = mockTreeEngine }: DecisionTreeW
               )
             })}
 
-            {/* Dense Single-Word Nodes */}
             {layout.nodes.map((n) => {
               const isInspected = Boolean(n.committedId && n.committedId === inspectedNodeId)
               const isPred = n.kind === 'prediction'

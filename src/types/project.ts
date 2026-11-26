@@ -28,18 +28,20 @@ export interface PredictionBranch {
   fullContinuation: string
 }
 
-export type CommittedNodeOrigin = 'root' | 'typed' | 'tab'
+export type TrieNodeOrigin = 'root' | 'typed' | 'tab'
 
-export interface CommittedTreeNode {
+export interface TrieNode {
   id: string
   parentId: string | null
   word: string
-  origin: CommittedNodeOrigin
-  /** Committed child node IDs (saved persistently so multiple essay paths can coexist) */
-  children: string[]
-  /** Top 5 predicted sentence continuations saved for this node */
+  origin: TrieNodeOrigin
+  /** Child lookup keyed by exact word so revisiting a word reuses the existing path */
+  children: Record<string, string>
+  /** Saved top-5 predicted sentence continuations after this node */
   predictions: PredictionBranch[]
 }
+
+export type WordTrie = Record<string, TrieNode>
 
 export interface PredictorEngine {
   readonly mode: 'mock' | 'local-webgpu' | 'local-wasm'
