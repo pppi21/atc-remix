@@ -28,23 +28,17 @@ export interface PredictionBranch {
   fullContinuation: string
 }
 
-export type WordOrigin = 'human-offscript' | 'human-top5' | 'ai-fastforward'
+export type CommittedNodeOrigin = 'root' | 'typed' | 'tab'
 
-export interface TreeWordNode {
+export interface CommittedTreeNode {
   id: string
-  index: number
+  parentId: string | null
   word: string
-  origin: WordOrigin
-  /** Model's estimated probability for the word actually chosen (0..1) */
-  chosenProbability: number
-  /** Rank among top 5 if matched (1..5), or null if outside top 5 */
-  matchedRank: number | null
-  /** ID grouping all words inserted together by a single Tab press */
-  fastForwardGroupId: string | null
-  /** Top 5 predicted next-word branches generated AFTER this word */
-  branches: PredictionBranch[]
-  /** True while background rollout for branches #2-#5 is still running */
-  branchesLoading?: boolean
+  origin: CommittedNodeOrigin
+  /** Committed child node IDs (saved persistently so multiple essay paths can coexist) */
+  children: string[]
+  /** Top 5 predicted sentence continuations saved for this node */
+  predictions: PredictionBranch[]
 }
 
 export interface PredictorEngine {
@@ -52,8 +46,6 @@ export interface PredictorEngine {
   readonly label: string
   predictNext(fullTextSoFar: string): Promise<{
     branches: PredictionBranch[]
-    /** Optional estimate of probability for an arbitrary chosen word given prior text */
-    scoreWord?: (word: string) => number
   }>
 }
 

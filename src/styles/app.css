@@ -589,7 +589,7 @@ button {
 
 .tree-viewport {
   height: 410px;
-  overflow: hidden;
+  overflow: auto;
   cursor: grab;
   position: relative;
   user-select: none;
@@ -1154,4 +1154,61 @@ button {
   .tree-viewport {
     height: 350px;
   }
+}
+/* Dense single-word decision tree nodes */
+.word-chip-human {
+  background: transparent;
+  color: var(--text);
+}
+
+.node-pill-typed {
+  fill: #18181b;
+  stroke: #18181b;
+  stroke-width: 1;
+}
+
+.node-pill-saved {
+  fill: #f4f4f5;
+  stroke: #a1a1aa;
+  stroke-width: 1;
+}
+
+.node-pill-pred {
+  fill: #ffffff;
+  stroke: #d4d4d8;
+  stroke-width: 1;
+}
+
+.node-pill-pred-top1 {
+  fill: #fffdf5;
+  stroke: #d97706;
+  stroke-width: 1.1;
+}
+
+.node-text-typed {
+  font-size: 11.5px;
+  font-weight: 500;
+  fill: #ffffff;
+}
+
+.node-text-saved {
+  font-size: 11.5px;
+  font-weight: 500;
+  fill: #3f3f46;
+}
+
+.node-text-ai {
+  font-size: 11.5px;
+  font-weight: 500;
+  fill: #78350f;
+}
+
+.node-text-pred {
+  font-size: 11px;
+  fill: #71717a;
+}
+
+.tree-node-active rect {
+  stroke: #111111;
+  stroke-width: 2;
 }
