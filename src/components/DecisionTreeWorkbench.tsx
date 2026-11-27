@@ -16,7 +16,9 @@ import type { ModelStatus, PredictionBranch, WordTrie } from '../types/project'
 
 interface LayoutNode {
   key: string
-  kind: 'root' | 'typed' | 'tab' | 'prediction'
+  kind: 'root' | 'typed' | 'tab' | 'prediction' | 'collapsed'
+  collapsedOrigin?: 'typed' | 'tab' | 'prediction'
+  collapseRunKey?: string
   word: string
   committedId?: string
   isOnActivePath: boolean
@@ -31,6 +33,7 @@ interface LayoutNode {
 const NODE_H = 20
 const ROW_STEP = 25
 const GAP_X = 12
+const MIN_HIDDEN_WORDS = 3
 
 function measurePillWidth(word: string): number {
   return Math.max(22, Math.round(word.length * 6.2 + 12))
@@ -102,6 +105,80 @@ function buildVisibleTree(
   }
 }
 
+/**
+ * Collapses long unbranched same-origin trails into a clickable ellipsis pill
+ * (e.g. `… 10`) while preserving forks, origin boundaries, and inspected nodes.
+ */
+function collapseLinearTrails(
+  node: LayoutNode,
+  inspectedId: string,
+  expandedRunKeys: Set<string>
+): LayoutNode {
+  if (node.kind === 'root' || node.kind === 'collapsed') {
+    node.children = node.children.map((ch) =>
+      collapseLinearTrails(ch, inspectedId, expandedRunKeys)
+    )
+    return node
+  }
+
+  const run: LayoutNode[] = [node]
+  let curr = node
+
+  while (curr.children.length === 1) {
+    if (curr.committedId === inspectedId) break
+    const next = curr.children[0]
+    if (
+      next.kind !== node.kind ||
+      next.isOnActivePath !== node.isOnActivePath ||
+      next.isTop1Prediction !== node.isTop1Prediction
+    ) {
+      break
+    }
+    run.push(next)
+    curr = next
+    if (curr.committedId === inspectedId) break
+  }
+
+  const nextChildren = curr.children.map((ch) =>
+    collapseLinearTrails(ch, inspectedId, expandedRunKeys)
+  )
+  curr.children = nextChildren
+
+  const keepHead = node.kind === 'prediction' ? 3 : 2
+  const keepTail = node.kind === 'prediction' ? 1 : 2
+  const runKey = run[0].key
+
+  if (
+    run.length >= keepHead + keepTail + MIN_HIDDEN_WORDS &&
+    !expandedRunKeys.has(runKey)
+  ) {
+    const headEnd = run[keepHead - 1]
+    const hidden = run.slice(keepHead, run.length - keepTail)
+    const tailStart = run[run.length - keepTail]
+
+    const label = `\u2026 ${hidden.length}`
+    const preview = hidden.map((h) => h.word).join(' ')
+    const collapsedPill: LayoutNode = {
+      key: `collapsed-${runKey}`,
+      kind: 'collapsed',
+      collapsedOrigin: node.kind,
+      collapseRunKey: runKey,
+      word: label,
+      isOnActivePath: node.isOnActivePath,
+      isTop1Prediction: node.isTop1Prediction,
+      tooltip: `Click to expand ${hidden.length} words: ${preview}`,
+      width: measurePillWidth(label),
+      x: 0,
+      y: 0,
+      children: [tailStart],
+    }
+
+    headEnd.children = [collapsedPill]
+  }
+
+  return run[0]
+}
+
 function layoutTree(root: LayoutNode): {
   nodes: LayoutNode[]
   edges: Array<{ from: LayoutNode; to: LayoutNode }>
@@ -153,6 +230,7 @@ export function DecisionTreeWorkbench() {
   const [trie, setTrie] = useState<WordTrie>(createWordTrie)
   const [cursorNodeId, setCursorNodeId] = useState<string>(ROOT_ID)
   const [inspectedNodeId, setInspectedNodeId] = useState<string>(ROOT_ID)
+  const [expandedRuns, setExpandedRuns] = useState<Set<string>>(() => new Set())
   const [modelStatus, setModelStatus] = useState<ModelStatus>(() => localLlmEngine.getStatus())
   const [isPredicting, setIsPredicting] = useState(false)
   const [expandedCanvas, setExpandedCanvas] = useState(false)
@@ -316,11 +394,20 @@ export function DecisionTreeWorkbench() {
     setText('')
     setCursorNodeId(ROOT_ID)
     setInspectedNodeId(ROOT_ID)
+    setExpandedRuns(new Set())
     setZoom(1)
     setPan({ x: 0, y: 0 })
     requestPredictionsForNode(ROOT_ID, fresh, { immediate: true })
     textareaRef.current?.focus()
   }
+
+  const expandRun = useCallback((runKey: string) => {
+    setExpandedRuns((prev) => {
+      const next = new Set(prev)
+      next.add(runKey)
+      return next
+    })
+  }, [])
 
   const notepadSegments = useMemo(() => tokenizeForNotepad(text, trie), [text, trie])
   const activePathSet = useMemo(() => new Set(getPathIds(trie, cursorNodeId)), [trie, cursorNodeId])
@@ -328,8 +415,9 @@ export function DecisionTreeWorkbench() {
   const layout = useMemo(() => {
     const safeInspected = trie[inspectedNodeId] ? inspectedNodeId : cursorNodeId
     const visibleRoot = buildVisibleTree(ROOT_ID, trie, safeInspected, activePathSet)
-    return layoutTree(visibleRoot)
-  }, [trie, inspectedNodeId, cursorNodeId, activePathSet])
+    const collapsedRoot = collapseLinearTrails(visibleRoot, safeInspected, expandedRuns)
+    return layoutTree(collapsedRoot)
+  }, [trie, inspectedNodeId, cursorNodeId, activePathSet, expandedRuns])
 
   const handlePointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
     if ((e.target as HTMLElement).closest('[data-node-interactive="true"]')) return
@@ -423,6 +511,15 @@ export function DecisionTreeWorkbench() {
             <span className="tree-toolbar-sub">{toolbarStatus}</span>
           </div>
           <div className="tree-toolbar-controls">
+            {expandedRuns.size > 0 && (
+              <button
+                type="button"
+                className="btn-ghost"
+                onClick={() => setExpandedRuns(new Set())}
+              >
+                Collapse
+              </button>
+            )}
             <button
               type="button"
               className="btn-icon"
@@ -475,13 +572,14 @@ export function DecisionTreeWorkbench() {
               const y2 = to.y
               const midX = (x1 + x2) / 2
 
-              const isPred = to.kind === 'prediction'
+              const effectiveKind = to.kind === 'collapsed' ? to.collapsedOrigin : to.kind
+              const isPred = effectiveKind === 'prediction'
               const stroke = isPred
                 ? to.isTop1Prediction
                   ? '#d97706'
                   : '#d4d4d8'
                 : to.isOnActivePath
-                  ? to.kind === 'tab'
+                  ? effectiveKind === 'tab'
                     ? '#d97706'
                     : '#18181b'
                   : '#a1a1aa'
@@ -500,33 +598,64 @@ export function DecisionTreeWorkbench() {
 
             {layout.nodes.map((n) => {
               const isInspected = Boolean(n.committedId && n.committedId === inspectedNodeId)
+              const isCollapsed = n.kind === 'collapsed'
               const isPred = n.kind === 'prediction'
-              const rectClass = isPred
-                ? n.isTop1Prediction
-                  ? 'node-pill-pred-top1'
-                  : 'node-pill-pred'
-                : n.kind === 'root'
-                  ? 'node-pill-root'
-                  : n.kind === 'tab'
-                    ? 'node-pill-ai'
-                    : n.isOnActivePath
-                      ? 'node-pill-typed'
-                      : 'node-pill-saved'
+              const isInteractive = Boolean(n.committedId || n.collapseRunKey)
+
+              let rectClass: string
+              let textClass: string
+
+              if (isCollapsed) {
+                if (n.collapsedOrigin === 'prediction') {
+                  rectClass = n.isTop1Prediction
+                    ? 'node-pill-collapsed-pred-top1'
+                    : 'node-pill-collapsed-pred'
+                  textClass = n.isTop1Prediction
+                    ? 'node-text-collapsed-ai'
+                    : 'node-text-collapsed-muted'
+                } else if (n.collapsedOrigin === 'tab') {
+                  rectClass = 'node-pill-collapsed-tab'
+                  textClass = 'node-text-collapsed-ai'
+                } else if (n.isOnActivePath) {
+                  rectClass = 'node-pill-collapsed-typed'
+                  textClass = 'node-text-collapsed-typed'
+                } else {
+                  rectClass = 'node-pill-collapsed-saved'
+                  textClass = 'node-text-collapsed-muted'
+                }
+              } else if (isPred) {
+                rectClass = n.isTop1Prediction ? 'node-pill-pred-top1' : 'node-pill-pred'
+                textClass = 'node-text-pred'
+              } else if (n.kind === 'root') {
+                rectClass = 'node-pill-root'
+                textClass = 'node-text-root'
+              } else if (n.kind === 'tab') {
+                rectClass = 'node-pill-ai'
+                textClass = 'node-text-ai'
+              } else if (n.isOnActivePath) {
+                rectClass = 'node-pill-typed'
+                textClass = 'node-text-typed'
+              } else {
+                rectClass = 'node-pill-saved'
+                textClass = 'node-text-saved'
+              }
 
               return (
                 <g
                   key={n.key}
-                  data-node-interactive={n.committedId ? 'true' : undefined}
-                  className={`${n.committedId ? 'tree-node' : ''} ${isInspected ? 'tree-node-active' : ''}`}
+                  data-node-interactive={isInteractive ? 'true' : undefined}
+                  className={`${isInteractive ? 'tree-node' : ''} ${isInspected ? 'tree-node-active' : ''}`}
                   onClick={
-                    n.committedId
-                      ? () => {
-                          setInspectedNodeId(n.committedId!)
-                          requestPredictionsForNode(n.committedId!, trieRef.current, {
-                            immediate: true,
-                          })
-                        }
-                      : undefined
+                    n.collapseRunKey
+                      ? () => expandRun(n.collapseRunKey!)
+                      : n.committedId
+                        ? () => {
+                            setInspectedNodeId(n.committedId!)
+                            requestPredictionsForNode(n.committedId!, trieRef.current, {
+                              immediate: true,
+                            })
+                          }
+                        : undefined
                   }
                 >
                   {n.tooltip && <title>{n.tooltip}</title>}
@@ -542,17 +671,7 @@ export function DecisionTreeWorkbench() {
                     x={n.x + n.width / 2}
                     y={n.y + 3.5}
                     textAnchor="middle"
-                    className={
-                      isPred
-                        ? 'node-text-pred'
-                        : n.kind === 'root'
-                          ? 'node-text-root'
-                          : n.kind === 'tab'
-                            ? 'node-text-ai'
-                            : n.isOnActivePath
-                              ? 'node-text-typed'
-                              : 'node-text-saved'
-                    }
+                    className={textClass}
                   >
                     {n.word}
                   </text>
