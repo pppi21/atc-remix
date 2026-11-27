@@ -43,6 +43,16 @@ export interface TrieNode {
 
 export type WordTrie = Record<string, TrieNode>
 
+export type ModelPhase = 'idle' | 'loading' | 'ready' | 'error'
+
+export interface ModelStatus {
+  phase: ModelPhase
+  progress?: number
+  backend?: 'local-webgpu' | 'local-wasm'
+  modelLabel?: string
+  error?: string
+}
+
 export interface PredictorEngine {
   readonly mode: 'mock' | 'local-webgpu' | 'local-wasm'
   readonly label: string

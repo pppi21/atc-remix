@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Maximize2, Minimize2, RotateCcw, ZoomIn, ZoomOut } from 'lucide-react'
 import { PIECE_2_STARTER } from '../content/prose'
-import { mockTreeEngine } from '../data/mockTreeEngine'
+import { localLlmEngine, type PredictionRequestHandle } from '../data/localLlmEngine'
 import {
   createWordTrie,
   getPathIds,
@@ -12,11 +12,7 @@ import {
   syncWordsIntoTrie,
   tokenizeForNotepad,
 } from '../data/trie'
-import type { PredictionBranch, PredictorEngine, WordTrie } from '../types/project'
-
-interface DecisionTreeWorkbenchProps {
-  engine?: PredictorEngine
-}
+import type { ModelStatus, PredictionBranch, WordTrie } from '../types/project'
 
 interface LayoutNode {
   key: string
@@ -152,11 +148,13 @@ function layoutTree(root: LayoutNode): {
   return { nodes: flatNodes, edges: flatEdges, width: maxX, height: maxY }
 }
 
-export function DecisionTreeWorkbench({ engine = mockTreeEngine }: DecisionTreeWorkbenchProps) {
+export function DecisionTreeWorkbench() {
   const [text, setText] = useState('')
   const [trie, setTrie] = useState<WordTrie>(createWordTrie)
   const [cursorNodeId, setCursorNodeId] = useState<string>(ROOT_ID)
   const [inspectedNodeId, setInspectedNodeId] = useState<string>(ROOT_ID)
+  const [modelStatus, setModelStatus] = useState<ModelStatus>(() => localLlmEngine.getStatus())
+  const [isPredicting, setIsPredicting] = useState(false)
   const [expandedCanvas, setExpandedCanvas] = useState(false)
   const [zoom, setZoom] = useState(1)
   const [pan, setPan] = useState({ x: 0, y: 0 })
@@ -165,7 +163,9 @@ export function DecisionTreeWorkbench({ engine = mockTreeEngine }: DecisionTreeW
   const draggingRef = useRef<{ startX: number; startY: number; panX: number; panY: number } | null>(null)
   const trieRef = useRef(trie)
   const idCounterRef = useRef(1)
-  const pendingNodeIdsRef = useRef<Set<string>>(new Set())
+  const completedNodeIdsRef = useRef<Set<string>>(new Set())
+  const activeRequestRef = useRef<PredictionRequestHandle | null>(null)
+  const debounceTimerRef = useRef<number | null>(null)
 
   useEffect(() => {
     trieRef.current = trie
@@ -173,30 +173,79 @@ export function DecisionTreeWorkbench({ engine = mockTreeEngine }: DecisionTreeW
 
   const nextId = useCallback(() => `n-${idCounterRef.current++}`, [])
 
-  const ensurePredictions = useCallback(
-    async (nodeId: string, snapshotTrie: WordTrie) => {
-      const node = snapshotTrie[nodeId]
-      if (!node || node.predictions.length > 0 || pendingNodeIdsRef.current.has(nodeId)) return
-      pendingNodeIdsRef.current.add(nodeId)
-      const pathText = getPathWords(snapshotTrie, nodeId).join(' ')
-      const fullText = pathText ? `${PIECE_2_STARTER.text} ${pathText}` : PIECE_2_STARTER.text
-      const pred = await engine.predictNext(fullText)
-      pendingNodeIdsRef.current.delete(nodeId)
+  const cancelPendingPrediction = useCallback(() => {
+    if (debounceTimerRef.current !== null) {
+      window.clearTimeout(debounceTimerRef.current)
+      debounceTimerRef.current = null
+    }
+    if (activeRequestRef.current) {
+      activeRequestRef.current.cancel()
+      activeRequestRef.current = null
+    }
+    setIsPredicting(false)
+  }, [])
 
-      setTrie((prev) => {
-        if (!prev[nodeId]) return prev
-        const next = setNodePredictions(prev, nodeId, pred.branches)
-        trieRef.current = next
-        return next
-      })
+  const requestPredictionsForNode = useCallback(
+    (nodeId: string, snapshotTrie: WordTrie, options?: { immediate?: boolean }) => {
+      const node = snapshotTrie[nodeId]
+      if (!node) return
+      if (completedNodeIdsRef.current.has(nodeId) && node.predictions.length > 0) {
+        return
+      }
+
+      const startPrediction = () => {
+        activeRequestRef.current?.cancel()
+        const pathText = getPathWords(snapshotTrie, nodeId).join(' ')
+        const fullText = pathText
+          ? `${PIECE_2_STARTER.text}\n\n${pathText}`
+          : PIECE_2_STARTER.text
+
+        setIsPredicting(true)
+        const handle = localLlmEngine.predictProgressive(fullText, (branches, done) => {
+          setTrie((prev) => {
+            if (!prev[nodeId]) return prev
+            const next = setNodePredictions(prev, nodeId, branches)
+            trieRef.current = next
+            return next
+          })
+          if (done) {
+            completedNodeIdsRef.current.add(nodeId)
+            if (activeRequestRef.current === handle) {
+              activeRequestRef.current = null
+              setIsPredicting(false)
+            }
+          }
+        })
+        activeRequestRef.current = handle
+      }
+
+      if (debounceTimerRef.current !== null) {
+        window.clearTimeout(debounceTimerRef.current)
+        debounceTimerRef.current = null
+      }
+
+      if (options?.immediate) {
+        startPrediction()
+      } else {
+        debounceTimerRef.current = window.setTimeout(() => {
+          debounceTimerRef.current = null
+          startPrediction()
+        }, 140)
+      }
     },
-    [engine]
+    []
   )
 
-  // Seed root predictions on mount
+  // Subscribe to worker status and kick off initial model load + root predictions
   useEffect(() => {
-    void ensurePredictions(ROOT_ID, trieRef.current)
-  }, [ensurePredictions])
+    const unsubscribe = localLlmEngine.subscribeStatus(setModelStatus)
+    localLlmEngine.warmup()
+    requestPredictionsForNode(ROOT_ID, trieRef.current, { immediate: true })
+    return () => {
+      unsubscribe()
+      cancelPendingPrediction()
+    }
+  }, [cancelPendingPrediction, requestPredictionsForNode])
 
   const { committedWords, draftWord } = useMemo(() => splitCommittedAndDraft(text), [text])
   const cursorNode = trie[cursorNodeId] ?? trie[ROOT_ID]
@@ -219,7 +268,8 @@ export function DecisionTreeWorkbench({ engine = mockTreeEngine }: DecisionTreeW
     (nextText: string, tabFromWordIndex?: number) => {
       setText(nextText)
       const { committedWords: words } = splitCommittedAndDraft(nextText)
-      const { trie: updatedTrie, cursorNodeId: nextCursor, createdNodeIds } = syncWordsIntoTrie(
+      const prevCursorId = cursorNodeId
+      const { trie: updatedTrie, cursorNodeId: nextCursor } = syncWordsIntoTrie(
         trieRef.current,
         words,
         'typed',
@@ -234,12 +284,13 @@ export function DecisionTreeWorkbench({ engine = mockTreeEngine }: DecisionTreeW
       setCursorNodeId(nextCursor)
       setInspectedNodeId(nextCursor)
 
-      for (const nid of createdNodeIds) {
-        void ensurePredictions(nid, updatedTrie)
+      if (nextCursor !== prevCursorId || !completedNodeIdsRef.current.has(nextCursor)) {
+        requestPredictionsForNode(nextCursor, updatedTrie, {
+          immediate: tabFromWordIndex !== undefined,
+        })
       }
-      void ensurePredictions(nextCursor, updatedTrie)
     },
-    [ensurePredictions, nextId]
+    [cursorNodeId, nextId, requestPredictionsForNode]
   )
 
   const handleAcceptTab = useCallback(() => {
@@ -257,8 +308,9 @@ export function DecisionTreeWorkbench({ engine = mockTreeEngine }: DecisionTreeW
   }
 
   const handleClear = () => {
+    cancelPendingPrediction()
+    completedNodeIdsRef.current.clear()
     const fresh = createWordTrie()
-    pendingNodeIdsRef.current.clear()
     trieRef.current = fresh
     setTrie(fresh)
     setText('')
@@ -266,7 +318,7 @@ export function DecisionTreeWorkbench({ engine = mockTreeEngine }: DecisionTreeW
     setInspectedNodeId(ROOT_ID)
     setZoom(1)
     setPan({ x: 0, y: 0 })
-    void ensurePredictions(ROOT_ID, fresh)
+    requestPredictionsForNode(ROOT_ID, fresh, { immediate: true })
     textareaRef.current?.focus()
   }
 
@@ -304,6 +356,21 @@ export function DecisionTreeWorkbench({ engine = mockTreeEngine }: DecisionTreeW
     draggingRef.current = null
   }
 
+  const toolbarStatus = useMemo(() => {
+    if (modelStatus.phase === 'loading') {
+      const pct = typeof modelStatus.progress === 'number' ? ` (${modelStatus.progress}%)` : ''
+      return `Loading local model${pct}\u2026`
+    }
+    if (modelStatus.phase === 'error') {
+      return `Local model unavailable: ${modelStatus.error ?? 'failed to load'}`
+    }
+    if (isPredicting) {
+      return 'Predicting\u2026'
+    }
+    const label = modelStatus.modelLabel ? `${modelStatus.modelLabel} \u00b7 ` : ''
+    return `${label}Click any node to inspect \u00b7 Tab accepts gray text`
+  }, [isPredicting, modelStatus])
+
   return (
     <section className="workbench-shell" aria-label="Piece 2: Interactive Decision Tree">
       <div className="workbench-header">
@@ -329,7 +396,9 @@ export function DecisionTreeWorkbench({ engine = mockTreeEngine }: DecisionTreeW
               </span>
             ))}
             {ghostSuffix && <span className="notepad-text-ghost">{ghostSuffix}</span>}
-            {!text && !ghostSuffix && <span className="notepad-placeholder">Continue writing…</span>}
+            {!text && !ghostSuffix && (
+              <span className="notepad-placeholder">Continue writing{'\u2026'}</span>
+            )}
             {'\u200b'}
           </div>
 
@@ -351,9 +420,7 @@ export function DecisionTreeWorkbench({ engine = mockTreeEngine }: DecisionTreeW
         <div className="tree-toolbar">
           <div className="tree-toolbar-left">
             <span className="tree-toolbar-title">Decision Tree</span>
-            <span className="tree-toolbar-sub">
-              Click any node to inspect · Tab accepts gray text
-            </span>
+            <span className="tree-toolbar-sub">{toolbarStatus}</span>
           </div>
           <div className="tree-toolbar-controls">
             <button
@@ -455,6 +522,9 @@ export function DecisionTreeWorkbench({ engine = mockTreeEngine }: DecisionTreeW
                     n.committedId
                       ? () => {
                           setInspectedNodeId(n.committedId!)
+                          requestPredictionsForNode(n.committedId!, trieRef.current, {
+                            immediate: true,
+                          })
                         }
                       : undefined
                   }
