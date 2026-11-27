@@ -1290,58 +1290,77 @@ button {
 }
 
 /* Collapsed linear trail pills */
+.tree-node-collapsed {
+  cursor: pointer;
+}
+
+.tree-node-collapsed rect {
+  transition: fill 0.12s ease, stroke 0.12s ease;
+}
+
 .node-pill-collapsed-typed {
   fill: #f4f4f5;
   stroke: #52525b;
-  stroke-width: 1;
-  stroke-dasharray: 2.5 2;
+  stroke-width: 1.25;
+}
+
+.tree-node-collapsed:hover .node-pill-collapsed-typed {
+  fill: #e4e4e7;
+  stroke: #18181b;
 }
 
 .node-pill-collapsed-saved {
   fill: #fafafa;
   stroke: #a1a1aa;
-  stroke-width: 1;
-  stroke-dasharray: 2.5 2;
+  stroke-width: 1.2;
+}
+
+.tree-node-collapsed:hover .node-pill-collapsed-saved {
+  fill: #e4e4e7;
+  stroke: #52525b;
 }
 
 .node-pill-collapsed-tab {
-  fill: #fffbeb;
+  fill: #fef3c7;
   stroke: #d97706;
-  stroke-width: 1.1;
-  stroke-dasharray: 2.5 2;
+  stroke-width: 1.25;
+}
+
+.tree-node-collapsed:hover .node-pill-collapsed-tab {
+  fill: #fde68a;
+  stroke: #b45309;
 }
 
 .node-pill-collapsed-pred {
-  fill: #fafafa;
-  stroke: #d4d4d8;
-  stroke-width: 1;
-  stroke-dasharray: 2.5 2;
+  fill: #f4f4f5;
+  stroke: #a1a1aa;
+  stroke-width: 1.15;
+}
+
+.tree-node-collapsed:hover .node-pill-collapsed-pred {
+  fill: #e4e4e7;
+  stroke: #71717a;
 }
 
 .node-pill-collapsed-pred-top1 {
-  fill: #fffdf5;
+  fill: #fffbeb;
   stroke: #d97706;
-  stroke-width: 1;
-  stroke-dasharray: 2.5 2;
+  stroke-width: 1.2;
+}
+
+.tree-node-collapsed:hover .node-pill-collapsed-pred-top1 {
+  fill: #fef3c7;
+  stroke: #b45309;
 }
 
 .node-text-collapsed-typed {
-  font-family: var(--font-mono);
-  font-size: 10.5px;
-  font-weight: 500;
-  fill: #27272a;
+  color: #18181b;
 }
 
 .node-text-collapsed-ai {
-  font-family: var(--font-mono);
-  font-size: 10.5px;
-  font-weight: 500;
-  fill: #92400e;
+  color: #92400e;
 }
 
 .node-text-collapsed-muted {
-  font-family: var(--font-mono);
-  font-size: 10.5px;
-  font-weight: 500;
-  fill: #71717a;
+  color: #52525b;
 }

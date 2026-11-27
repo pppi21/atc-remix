@@ -156,18 +156,17 @@ function collapseLinearTrails(
     const hidden = run.slice(keepHead, run.length - keepTail)
     const tailStart = run[run.length - keepTail]
 
-    const label = `\u2026 ${hidden.length}`
     const preview = hidden.map((h) => h.word).join(' ')
     const collapsedPill: LayoutNode = {
       key: `collapsed-${runKey}`,
       kind: 'collapsed',
       collapsedOrigin: node.kind,
       collapseRunKey: runKey,
-      word: label,
+      word: '',
       isOnActivePath: node.isOnActivePath,
       isTop1Prediction: node.isTop1Prediction,
-      tooltip: `Click to expand ${hidden.length} words: ${preview}`,
-      width: measurePillWidth(label),
+      tooltip: `Click to expand: ${preview}`,
+      width: 44,
       x: 0,
       y: 0,
       children: [tailStart],
@@ -640,11 +639,16 @@ export function DecisionTreeWorkbench() {
                 textClass = 'node-text-saved'
               }
 
+              const cx = n.x + n.width / 2
+              const cy = n.y
+
               return (
                 <g
                   key={n.key}
                   data-node-interactive={isInteractive ? 'true' : undefined}
-                  className={`${isInteractive ? 'tree-node' : ''} ${isInspected ? 'tree-node-active' : ''}`}
+                  role={isCollapsed ? 'button' : undefined}
+                  aria-label={isCollapsed ? 'Expand collapsed words' : undefined}
+                  className={`${isInteractive ? 'tree-node' : ''} ${isCollapsed ? 'tree-node-collapsed' : ''} ${isInspected ? 'tree-node-active' : ''}`}
                   onClick={
                     n.collapseRunKey
                       ? () => expandRun(n.collapseRunKey!)
@@ -664,17 +668,41 @@ export function DecisionTreeWorkbench() {
                     y={n.y - NODE_H / 2}
                     width={n.width}
                     height={NODE_H}
-                    rx={5}
+                    rx={isCollapsed ? 10 : 5}
                     className={rectClass}
                   />
-                  <text
-                    x={n.x + n.width / 2}
-                    y={n.y + 3.5}
-                    textAnchor="middle"
-                    className={textClass}
-                  >
-                    {n.word}
-                  </text>
+                  {isCollapsed ? (
+                    <g className={textClass} aria-hidden="true">
+                      <path
+                        d={`M ${cx - 10.5} ${cy - 3.5} L ${cx - 14.5} ${cy} L ${cx - 10.5} ${cy + 3.5}`}
+                        fill="none"
+                        stroke="currentColor"
+                        strokeWidth={1.4}
+                        strokeLinecap="round"
+                        strokeLinejoin="round"
+                      />
+                      <circle cx={cx - 4.5} cy={cy} r={1.2} fill="currentColor" />
+                      <circle cx={cx} cy={cy} r={1.2} fill="currentColor" />
+                      <circle cx={cx + 4.5} cy={cy} r={1.2} fill="currentColor" />
+                      <path
+                        d={`M ${cx + 10.5} ${cy - 3.5} L ${cx + 14.5} ${cy} L ${cx + 10.5} ${cy + 3.5}`}
+                        fill="none"
+                        stroke="currentColor"
+                        strokeWidth={1.4}
+                        strokeLinecap="round"
+                        strokeLinejoin="round"
+                      />
+                    </g>
+                  ) : (
+                    <text
+                      x={cx}
+                      y={cy + 3.5}
+                      textAnchor="middle"
+                      className={textClass}
+                    >
+                      {n.word}
+                    </text>
+                  )}
                 </g>
               )
             })}
