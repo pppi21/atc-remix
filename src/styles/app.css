@@ -853,12 +853,13 @@ button {
 
 .sentence-row {
   display: grid;
-  grid-template-columns: 108px 1fr auto;
+  grid-template-columns: 98px 1fr auto;
   align-items: baseline;
   gap: 12px;
   padding: 9px 12px;
   border-bottom: 1px solid var(--border);
   background: var(--bg);
+  cursor: pointer;
 }
 
 .sentence-row:last-child {
@@ -870,19 +871,23 @@ button {
 }
 
 .sentence-row-dim {
-  opacity: 0.25;
+  opacity: 0.22;
 }
 
 .sentence-row-text {
   margin: 0;
-  font-size: 0.94rem;
+  font-size: 0.93rem;
   line-height: 1.5;
+}
+
+.sentence-row-title {
+  font-weight: 500;
 }
 
 .sentence-open-btn {
   border: none;
   background: transparent;
-  color: var(--text-secondary);
+  color: var(--text-muted);
   font-size: 0.78rem;
   font-weight: 500;
   padding: 2px 4px;
@@ -904,19 +909,184 @@ button {
   white-space: nowrap;
 }
 
-.provider-chatgpt {
-  background: var(--chatgpt-bg);
-  color: var(--chatgpt-fg);
+.provider-sonnet {
+  background: #f4f4f5;
+  color: #18181b;
+}
+
+.provider-haiku {
+  background: #f5f3ff;
+  color: #5b21b6;
 }
 
 .provider-gemini {
-  background: var(--gemini-bg);
-  color: var(--gemini-fg);
+  background: #eff6ff;
+  color: #1d4ed8;
 }
 
-.provider-claude {
-  background: var(--claude-bg);
-  color: var(--claude-fg);
+.btn-ghost-active {
+  color: var(--text);
+  background: var(--bg-subtle);
+}
+
+.method-panel {
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 12px 14px;
+  margin-bottom: 14px;
+  background: var(--bg-subtle);
+  font-size: 0.84rem;
+  line-height: 1.55;
+  color: var(--text-secondary);
+}
+
+.method-meta-row {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin-bottom: 6px;
+  color: var(--text);
+}
+
+.method-note {
+  margin: 0 0 8px;
+}
+
+.method-prompt-details summary {
+  cursor: pointer;
+  font-weight: 500;
+  color: var(--text);
+}
+
+.method-prompt-pre {
+  margin: 8px 0 0;
+  padding: 10px 12px;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  white-space: pre-wrap;
+  font-family: var(--font-sans);
+  font-size: 0.82rem;
+  line-height: 1.55;
+  color: var(--text);
+}
+
+.source-filter-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 0.78rem;
+  font-weight: 500;
+  background: var(--text);
+  color: #ffffff;
+  padding: 3px 8px;
+  border-radius: var(--radius);
+}
+
+.source-filter-clear {
+  border: none;
+  background: transparent;
+  color: #ffffff;
+  padding: 0;
+  display: inline-flex;
+  align-items: center;
+  cursor: pointer;
+}
+
+/* Shared Sources Convergence List */
+.sources-table {
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  overflow: hidden;
+}
+
+.sources-intro {
+  margin: 0;
+  padding: 10px 14px;
+  font-size: 0.84rem;
+  color: var(--text-secondary);
+  background: var(--bg-subtle);
+  border-bottom: 1px solid var(--border);
+}
+
+.source-row {
+  width: 100%;
+  text-align: left;
+  border: none;
+  border-bottom: 1px solid var(--border);
+  background: var(--bg);
+  padding: 11px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  cursor: pointer;
+}
+
+.source-row:last-child {
+  border-bottom: none;
+}
+
+.source-row:hover {
+  background: var(--bg-subtle);
+}
+
+.source-row-top {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.source-row-title {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  font-size: 0.9rem;
+  color: var(--text);
+}
+
+.source-row-title span {
+  color: var(--text-secondary);
+  font-weight: 400;
+}
+
+.source-row-count {
+  font-weight: 600;
+  color: var(--text);
+  flex-shrink: 0;
+}
+
+.source-bar-track {
+  width: 100%;
+  height: 5px;
+  background: #f4f4f5;
+  border-radius: 999px;
+  overflow: hidden;
+}
+
+.source-bar-fill {
+  height: 100%;
+  background: var(--ai-accent);
+  border-radius: 999px;
+}
+
+.source-row-providers {
+  display: flex;
+  gap: 14px;
+  font-family: var(--font-mono);
+  font-size: 0.72rem;
+  color: var(--text-muted);
+}
+
+.drawer-wc-heading {
+  font-size: 0.92rem;
+  font-weight: 600;
+  margin: 20px 0 10px;
+  padding-top: 14px;
+  border-top: 1px solid var(--border);
+  color: var(--text);
 }
 
 .phrase-mark {

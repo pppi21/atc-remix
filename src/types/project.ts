@@ -63,14 +63,26 @@ export interface PredictorEngine {
   }>
 }
 
-export type ModelProvider = 'ChatGPT' | 'Gemini' | 'Claude'
+export type ModelProvider = 'Claude Sonnet' | 'Claude Haiku' | 'Gemini'
+
+export type ProviderCounts = Record<ModelProvider, number>
 
 export interface RepeatedPhrase {
   id: string
   phrase: string
+  category: 'title' | 'opening' | 'evidence' | 'framing'
   essayCount: number
   providers: ModelProvider[]
-  category: 'opening' | 'framing' | 'cliche' | 'conclusion'
+  byProvider: ProviderCounts
+}
+
+export interface SharedSource {
+  id: string
+  citation: string
+  title: string
+  essayCount: number
+  essayIds: string[]
+  byProvider: ProviderCounts
 }
 
 export interface RecurringIdea {
@@ -78,7 +90,7 @@ export interface RecurringIdea {
   title: string
   description: string
   essayCount: number
-  byProvider: Record<ModelProvider, number>
+  byProvider: ProviderCounts
   sampleExcerpts: Array<{
     essayId: string
     provider: ModelProvider
@@ -92,11 +104,36 @@ export interface CorpusEssay {
   provider: ModelProvider
   modelId: string
   runNumber: number
+  wordCount: number
   title: string
   openingSentence: string
   thesisSentence: string
   closingSentence: string
   fullText: string
   matchedPhraseIds: string[]
-  matchedIdeaIds: string[]
+  matchedSourceIds: string[]
+}
+
+export interface CorpusMetadata {
+  generatedDate: string
+  totalEssays: number
+  models: Array<{
+    provider: ModelProvider
+    modelId: string
+    runs: number
+  }>
+  prompt: string
+  promptNote: string
+  similarity: {
+    withinModelAvg: number
+    acrossModelAvg: number
+  }
+}
+
+export interface CorpusData {
+  metadata: CorpusMetadata
+  repeatedPhrases: RepeatedPhrase[]
+  sharedSources: SharedSource[]
+  recurringIdeas: RecurringIdea[]
+  essays: CorpusEssay[]
 }
