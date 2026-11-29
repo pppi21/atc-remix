@@ -455,7 +455,7 @@ export function DecisionTreeWorkbench() {
       return 'Predicting\u2026'
     }
     const label = modelStatus.modelLabel ? `${modelStatus.modelLabel} \u00b7 ` : ''
-    return `${label}Click any node to inspect \u00b7 Tab accepts gray text`
+    return `${label}Click any node to inspect`
   }, [isPredicting, modelStatus])
 
   return (

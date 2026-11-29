@@ -4,6 +4,8 @@ export interface ProseSlotData {
   heading?: string
   targetWords: number
   purposeNote: string
+  /** One-sentence placeholder shown in the simplified showcase view. */
+  simplePlaceholder?: string
   promptBullets: string[]
   /** Leo writes his prose directly here; leave empty to display the Draft 1 slot guide. */
   draftText: string

@@ -5,11 +5,22 @@ import type { ProseSlotData } from '../types/project'
 interface ProseSlotProps {
   slot: ProseSlotData
   showGuides: boolean
+  simple?: boolean
 }
 
-export function ProseSlot({ slot, showGuides }: ProseSlotProps) {
+export function ProseSlot({ slot, showGuides, simple = false }: ProseSlotProps) {
   const words = countWords(slot.draftText)
   const hasDraft = words > 0
+
+  if (simple && !hasDraft) {
+    return (
+      <section className="prose-column prose-slot" id={slot.id}>
+        <div className="prose-placeholder prose-placeholder-simple">
+          <p>{slot.simplePlaceholder ?? slot.purposeNote}</p>
+        </div>
+      </section>
+    )
+  }
 
   return (
     <section className="prose-column prose-slot" id={slot.id}>
@@ -50,7 +61,8 @@ export function ProseSlot({ slot, showGuides }: ProseSlotProps) {
             ))}
           </ul>
           <p className="prose-placeholder-hint">
-            Write this section in <code>src/content/prose.ts</code> → <code>PROSE_SLOTS.{slot.id}.draftText</code>
+            Write this section in <code>src/content/prose.ts</code> {'\u2192'}{' '}
+            <code>PROSE_SLOTS.{slot.id}.draftText</code>
           </p>
         </div>
       )}

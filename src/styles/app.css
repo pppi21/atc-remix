@@ -1364,3 +1364,15 @@ button {
 .node-text-collapsed-muted {
   color: #52525b;
 }
+
+/* Simplified one-sentence showcase placeholders */
+.prose-placeholder-simple {
+  padding: 14px 18px;
+}
+
+.prose-placeholder-simple p {
+  margin: 0;
+  font-size: 0.92rem;
+  line-height: 1.55;
+  color: var(--text-muted);
+}

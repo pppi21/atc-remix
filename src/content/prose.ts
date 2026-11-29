@@ -29,6 +29,7 @@ export const PROSE_SLOTS: Record<string, ProseSlotData> = {
     id: 'heroHook',
     sectionLabel: 'Section 1 · Opening Hook',
     targetWords: 140,
+    simplePlaceholder: 'An opening introduction about why letting AI write feels tempting and what this page asks readers to test will go here.',
     purposeNote: 'Speak directly to UMass first- and second-year students—not professors.',
     promptBullets: [
       'Open with the "writing without AI feels like doing long division with a calculator sitting right there" admission from your ATC essay, rewritten peer-to-peer for students.',
@@ -42,6 +43,7 @@ export const PROSE_SLOTS: Record<string, ProseSlotData> = {
     sectionLabel: 'Section 2 · Introducing the Decision Tree',
     heading: 'Every word is a fork in the road',
     targetWords: 110,
+    simplePlaceholder: 'A brief explanation of writing as a decision tree and how the live next-word prediction demo below works will go here.',
     purposeNote: 'Bridge from your ATC essay’s decision-tree & "fast-forward" metaphor into the live demo.',
     promptBullets: [
       'Explain writing as a decision tree where every word narrows what comes next—and how letting AI finish a sentence "fast-forwards" you past dozens of choices at once.',
@@ -55,6 +57,7 @@ export const PROSE_SLOTS: Record<string, ProseSlotData> = {
     sectionLabel: 'Section 3 · What Fast-Forwarding Actually Costs',
     heading: 'The work you skip is the part that teaches',
     targetWords: 190,
+    simplePlaceholder: 'A discussion of what fast-forwarding skips in the writing process and what the research says about learning and originality will go here.',
     purposeNote: 'Unpack what the reader just saw in the tree and tie in the research.',
     promptBullets: [
       'Connect the skipped nodes in Piece 2 to Fan et al. (2025) on "metacognitive laziness": students who revised with ChatGPT got higher scores on that draft, yet learned no more and did no better on a new topic.',
@@ -68,6 +71,7 @@ export const PROSE_SLOTS: Record<string, ProseSlotData> = {
     sectionLabel: 'Section 4 · Framing the 30-Essay Experiment',
     heading: 'Thirty runs, one ghostwriter',
     targetWords: 100,
+    simplePlaceholder: 'An introduction to the 30-essay AI convergence experiment will go here.',
     purposeNote: 'Briefly explain the Piece 1 method before the student explores the 30 essays.',
     promptBullets: [
       'Explain that you gave your own ENGLWRIT 112 essay prompt to ChatGPT, Gemini, and Claude 10 times each (30 essays total) using each provider’s mid-tier model—the ones students actually use for schoolwork.',
@@ -80,6 +84,7 @@ export const PROSE_SLOTS: Record<string, ProseSlotData> = {
     sectionLabel: 'Section 5 · What You Keep When You Choose',
     heading: 'Owning the decisions anyway',
     targetWords: 260,
+    simplePlaceholder: 'A closing takeaway on deciding when to use AI versus making your own choices on the page will go here.',
     purposeNote: 'Close for students—practical, honest, not a ban speech.',
     promptBullets: [
       'Bring in Doshi & Hauser (2024): AI-assisted stories scored slightly higher individually while the whole stack grew more similar—each draft looks passable while everyone converges toward the same ghostwriter.',
