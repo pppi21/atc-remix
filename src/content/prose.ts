@@ -74,7 +74,7 @@ export const PROSE_SLOTS: Record<string, ProseSlotData> = {
     simplePlaceholder: 'An introduction to the 30-essay AI convergence experiment will go here.',
     purposeNote: 'Briefly explain the Piece 1 method before the student explores the 30 essays.',
     promptBullets: [
-      'Explain that you gave a reworded version of your own ENGLWRIT 112 essay prompt to Claude Sonnet 5.5, Claude Haiku 5.5, and Gemini 4 Neon 10 times each (30 essays total) with no reading list supplied.',
+      'Explain that you gave a reworded version of your own ENGLWRIT 112 essay prompt to Claude Sonnet 5.5, Claude Haiku 5.5, and Gemini 4 Hydrogen 10 times each (30 essays total) in fresh incognito/temporary consumer web chats with no reading list supplied.',
       'Point out what to look for below: titles, openings, cited studies, and whole arguments that repeat across many runs, even across different models.',
     ],
     draftText: '',
