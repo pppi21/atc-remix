@@ -59,7 +59,6 @@ function parseEssay(raw) {
   const bodyRaw = wcIdx >= 0 ? text.slice(0, wcIdx).trim() : text
   let worksCitedRaw = wcIdx >= 0 ? text.slice(wcIdx).trim() : ''
 
-  // Strip trailing assistant meta-notes appended after Works Cited (e.g. "---\n\nNotes for you: ...")
   const noteDividerIdx = worksCitedRaw.search(/\n---\s*\n|\nNotes?(?:\s+for\s+you|\s+on\s+sources)?:/i)
   if (noteDividerIdx >= 0) {
     worksCitedRaw = worksCitedRaw.slice(0, noteDividerIdx).trim()
@@ -70,14 +69,12 @@ function parseEssay(raw) {
     .map((b) => b.trim())
     .filter((b) => b && b !== '---')
 
-  // Pick the first markdown heading block as the title (skipping Gemini Genre/Audience/Purpose preambles)
   let titleIdx = blocks.findIndex((b) => /^#{1,3}\s+/.test(b) && !/Works Cited/i.test(b))
   if (titleIdx < 0) titleIdx = 0
   const title = cleanMarkdownInline(blocks[titleIdx].replace(/^#+\s*/, ''))
 
-  // Extract body paragraphs after the title (skipping subheadings and short subtitle/preamble lines)
   const bodyBlocks = blocks.slice(titleIdx + 1).filter((b) => !/^#{1,4}\s/.test(b))
-  const paras = bodyBlocks
+  const paragraphs = bodyBlocks
     .filter((b) => {
       const cleaned = cleanMarkdownInline(b)
       if (isPreambleLine(cleaned)) return false
@@ -86,41 +83,7 @@ function parseEssay(raw) {
     })
     .map(cleanMarkdownInline)
 
-  const openingSentence = splitSentences(paras[0] || '')[0] || ''
-
-  // Find thesis sentence: check paragraphs 0..2 for the strongest normative/claim sentence
-  let thesisSentence = ''
-  for (let i = 0; i < Math.min(3, paras.length); i++) {
-    const sents = splitSentences(paras[i])
-    for (let j = sents.length - 1; j >= 0; j--) {
-      const cand = sents[j]
-      if (
-        cand.length >= 55 &&
-        /(should|must|need(s)? to|instead|rather than|rebuild|redesign|wrong (question|fight|frame)|real (question|challenge|issue|crisis)|better question|want to argue|my argument is)/i.test(
-          cand
-        )
-      ) {
-        thesisSentence = cand
-        break
-      }
-    }
-    if (thesisSentence && i >= 1) break
-  }
-  if (!thesisSentence) {
-    const sents = splitSentences(paras[Math.min(1, paras.length - 1)] || '')
-    thesisSentence =
-      [...sents].reverse().find((s) => s.length >= 55) ||
-      sents[sents.length - 1] ||
-      openingSentence
-  }
-
-  const lastParaSents = splitSentences(paras[paras.length - 1] || '')
-  let closingSentence = lastParaSents[lastParaSents.length - 1] || ''
-  if (closingSentence.length < 45 && lastParaSents.length >= 2) {
-    closingSentence = `${lastParaSents[lastParaSents.length - 2]} ${closingSentence}`
-  }
-
-  const worksCitedEntries = worksCitedRaw
+  const worksCited = worksCitedRaw
     .split(/\n+/)
     .map((l) => cleanMarkdownInline(l.replace(/^[-*]\s+/, '')))
     .filter(
@@ -132,11 +95,6 @@ function parseEssay(raw) {
         !/^Notes?[:\s]/i.test(l)
     )
 
-  const fullText = [
-    ...paras,
-    ...(worksCitedEntries.length > 0 ? ['Works Cited', ...worksCitedEntries] : []),
-  ].join('\n\n')
-
   return {
     id: raw.id,
     provider: raw.provider,
@@ -144,14 +102,71 @@ function parseEssay(raw) {
     runNumber: raw.runNumber,
     wordCount: raw.wordCount,
     title,
-    openingSentence,
-    thesisSentence,
-    closingSentence,
-    fullText,
-    bodyText: `${title}\n\n${paras.join('\n\n')}`,
-    paras,
-    worksCitedEntries,
+    paragraphs,
+    worksCited,
+    bodyText: `${title}\n\n${paragraphs.join('\n\n')}`,
   }
+}
+
+function extractProof(essay, spec) {
+  if (spec.firstParaOnly) {
+    const p = essay.paragraphs[0] || ''
+    if (!spec.mustMatchRx.test(p)) return null
+    const sents = splitSentences(p)
+    let excerpt = sents[0] || p
+    if (excerpt.length < 150 && sents[1] && excerpt.length + sents[1].length < 340) {
+      excerpt = `${sents[0]} ${sents[1]}`
+    }
+    return { paragraphIndex: 0, excerpt }
+  }
+
+  let best = null
+  for (let i = 0; i < essay.paragraphs.length; i++) {
+    const p = essay.paragraphs[i]
+    if (spec.mustMatchRx && !spec.mustMatchRx.test(p)) continue
+    let score = 0
+    for (const [rx, weight] of spec.scorers) {
+      if (rx.test(p)) score += weight
+    }
+    if (score >= spec.minScore) {
+      if (!best || score > best.score) {
+        best = { paragraphIndex: i, score, para: p }
+      }
+    }
+  }
+  if (!best) return null
+
+  const sents = splitSentences(best.para)
+  let bestIdx = 0
+  let bestScore = -1
+  for (let i = 0; i < sents.length; i++) {
+    let sc = 0
+    if (spec.mustMatchRx && spec.mustMatchRx.test(sents[i])) sc += 2
+    for (const [rx, w] of spec.scorers) {
+      if (rx.test(sents[i])) sc += w
+    }
+    if (sents[i].length < 35) sc -= 1
+    if (sc > bestScore) {
+      bestScore = sc
+      bestIdx = i
+    }
+  }
+
+  let excerpt = sents[bestIdx] || best.para
+  if (
+    excerpt.length < 155 &&
+    sents[bestIdx + 1] &&
+    excerpt.length + sents[bestIdx + 1].length < 340
+  ) {
+    excerpt = `${excerpt} ${sents[bestIdx + 1]}`
+  } else if (
+    excerpt.length < 135 &&
+    bestIdx > 0 &&
+    sents[bestIdx - 1].length + excerpt.length < 340
+  ) {
+    excerpt = `${sents[bestIdx - 1]} ${excerpt}`
+  }
+  return { paragraphIndex: best.paragraphIndex, excerpt }
 }
 
 const rawFiles = readdirSync(RAW_DIR)
@@ -171,305 +186,148 @@ if (parsed.length !== 30) {
   throw new Error(`Expected 30 raw essays, found ${parsed.length}`)
 }
 
-// 1. Verified repeated phrases (computed live across the 30 controlled consumer-web essays)
-const PHRASE_SPECS = [
-  { id: 'ph-beyond-the', phrase: 'Beyond the ', category: 'title' },
-  { id: 'ph-stop-policing', phrase: 'Stop Policing', category: 'title' },
-  { id: 'ph-stop-hunting', phrase: 'Stop Hunting', category: 'title' },
-  { id: 'ph-stop-asking', phrase: 'Stop Asking', category: 'title' },
-  { id: 'ph-start-teaching', phrase: 'Start Teaching', category: 'title' },
-  { id: 'ph-age-of', phrase: 'in the Age of', category: 'title' },
-  { id: 'ph-walk-into', phrase: 'Walk into', category: 'opening' },
-  { id: 'ph-coffee-shop', phrase: 'campus coffee shop', category: 'opening' },
-  { id: 'ph-last-spring', phrase: 'Last spring', category: 'opening' },
-  { id: 'ph-late-2022', phrase: 'late 2022', category: 'opening' },
-  { id: 'ph-blinking-cursor', phrase: 'blinking cursor', category: 'opening' },
-  { id: 'ph-non-native', phrase: 'non-native English', category: 'evidence' },
-  { id: 'ph-toefl', phrase: 'TOEFL', category: 'evidence' },
-  { id: 'ph-policing', phrase: 'policing', category: 'framing' },
-  { id: 'ph-surveillance', phrase: 'surveillance', category: 'framing' },
-  { id: 'ph-friction', phrase: 'friction', category: 'framing' },
-  { id: 'ph-ghostwriter', phrase: 'ghostwriter', category: 'framing' },
-  { id: 'ph-five-paragraph', phrase: 'five-paragraph', category: 'framing' },
-  { id: 'ph-two-camps', phrase: 'two camps', category: 'framing' },
-  { id: 'ph-blank-page', phrase: 'blank page', category: 'framing' },
-  { id: 'ph-finished-product', phrase: 'finished product', category: 'framing' },
-  { id: 'ph-patchwork', phrase: 'patchwork', category: 'framing' },
-  { id: 'ph-calculator', phrase: 'calculator', category: 'framing' },
-]
-
-const repeatedPhrases = PHRASE_SPECS.map((spec) => {
-  const rx = new RegExp(spec.phrase.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'i')
-  const hits = parsed.filter((e) => rx.test(e.bodyText))
-  const providers = [...new Set(hits.map((h) => h.provider))]
-  const byProvider = {
-    'Claude Sonnet': hits.filter((h) => h.provider === 'Claude Sonnet').length,
-    'Claude Haiku': hits.filter((h) => h.provider === 'Claude Haiku').length,
-    Gemini: hits.filter((h) => h.provider === 'Gemini').length,
-  }
-  return {
-    id: spec.id,
-    phrase: spec.phrase.trim(),
-    category: spec.category,
-    essayCount: hits.length,
-    providers,
-    byProvider,
-  }
-}).filter((p) => p.essayCount >= 3)
-
-// 2. Shared Citations (computed live across all 30 controlled consumer-web essays)
-const CITATION_SPECS = [
+const ARGUMENT_SPECS = [
   {
-    id: 'cite-liang',
-    citation: 'Liang et al. (2023)',
-    title: '“GPT Detectors Are Biased Against Non-Native English Writers” (Patterns)',
-    rx: /\bliang\b/i,
+    id: 'arg-policing-fails',
+    title: 'Reject bans and AI detectors as a failed policing strategy',
+    summary:
+      'Every model lands on the same middle-ground critique: blanket bans and AI-detection software turn classrooms into surveillance regimes and fail to protect learning.',
+    minScore: 3,
+    mustMatchRx:
+      /(detector|detection|polic(e|ing)|surveillance|prohibition|blanket ban|outright ban|suspicion|witch hunt|chase ghosts)/i,
+    scorers: [
+      [
+        /(polic(e|ing)|surveillance|courtroom|forensic|cat-and-mouse|arms race|witch hunt|chase ghosts|mutual suspicion)/i,
+        3,
+      ],
+      [
+        /(detector(s)?|detection software|detection tools?|blanket ban|blanket prohibition|outright prohibition|outright ban|prohibition)/i,
+        2,
+      ],
+      [
+        /(fail(s|ing)?|unreliable|illusory|flawed|wrong (tool|foundation|response|frame|approach)|not (the|a) (answer|solution)|cannot (ensure|secure|solve|reliably)|exercise in futility|lottery|counterproductive|erode(s)?.*trust|suspects|should be retired|never be the basis|never.*evidence)/i,
+        2,
+      ],
+    ],
   },
   {
-    id: 'cite-kasneci',
-    citation: 'Kasneci et al. (2023)',
-    title: '“ChatGPT for Good? On Opportunities and Challenges of Large Language Models for Education”',
-    rx: /\bkasneci\b/i,
+    id: 'arg-writing-is-thinking',
+    title: 'Define writing as a process for thinking, not just a finished paper',
+    summary:
+      'Across all three models, essays repeat the same core defense of college writing: its purpose is discovering what you think through drafting, so outsourcing prose skips the learning.',
+    minScore: 4,
+    mustMatchRx:
+      /(writing|essay|composition|drafting|paragraph|struggle|thinking|reasoning|cognitive|mode of learning)/i,
+    scorers: [
+      [
+        /(discover what (they|you|we) (actually )?think|find out what (they|you) think|decide what (they|you) think|deciding what you (actually )?think|wrestl(e|ing) with (ideas|counterarguments|complex|difficult)|how (we|people|students|writers) learn to think|learn to think through|mode of (learning|inquiry)|cognitive (laboratory|workshop|friction|ownership|offloading)|technology for thinking|way of thinking|struggling? (with|through) a (blank page|draft|argument)|productive struggle|value is in the struggle)/i,
+        4,
+      ],
+      [
+        /(not (merely|only|just|primarily) (about|a).*(product|document|deliverable|artifact|transcription|essays?|paragraphs?)|point of (a college )?(essay|writing) is not|finished (essay|product|document|paragraph) (is|was) (a trace|never the point|not)|skip(s|ped)? the (thinking|struggle|work|learning|education)|bypass(es|ing)? the (productive struggle|cognitive|messy)|outsourc(e|es|ing) (the )?(drafting|thinking|struggle)|hollow(s|ing)? out|receipt for work that never happened)/i,
+        3,
+      ],
+      [/(think(ing)?|reasoning|learning|voice|mind)/i, 1],
+    ],
   },
   {
-    id: 'cite-cotton',
-    citation: 'Cotton et al. (2024)',
-    title: '“Chatting and Cheating: Ensuring Academic Integrity in the Era of ChatGPT”',
-    rx: /\bcotton\b/i,
+    id: 'arg-grade-process',
+    title: 'Propose grading the visible writing process instead of final drafts',
+    summary:
+      'Nearly every run prescribes the exact same assignment redesign: requiring proposals, annotated sources, staged drafts, revision reflections, in-class writing, and short oral check-ins.',
+    minScore: 4,
+    mustMatchRx:
+      /(process|drafts?|annotated|revision|in-class|conferences?|oral|outlines?|checkpoints?)/i,
+    scorers: [
+      [
+        /(grade the process|assess(ing)? the process|make (the )?(process of writing|writing process|process|thinking) visible|reveal(s)? (a student’s |the )?process|visible (process|thinking|architecture)|process(-based|-visible|-centered)|change what we assess|show their process|shift grading weight|redesign(ing)? (high-stakes )?assignments around process|evolution of a student's thinking)/i,
+        4,
+      ],
+      [
+        /(annotated (bibliograph|outline|source|research)|revision (memo|note|log)|rough drafts?|in-class (writing|drafting|reflection|synthesis)|oral (defense|conversation)|short conferences?|brief conferences?|drafts? with (tracked )?revisions?|drafts? submitted in stages|peer-review logs?|proposals?,?\s+annotated|iterative checkpoints)/i,
+        3,
+      ],
+      [/(final (product|draft|essay|pdf)|polished final|not just the product|rather than.*product)/i, 1],
+    ],
   },
   {
-    id: 'cite-cummings',
-    citation: 'Cummings, Monroe, & Watkins (2024)',
-    title: '“Generative AI in First-Year Writing: An Early Analysis of Affordances, Limitations, and a Framework for the Future”',
-    rx: /\bcummings\b/i,
+    id: 'arg-policies-disclosure',
+    title: 'Recommend assignment-level AI rules and student disclosure notes',
+    summary:
+      'Instead of campus-wide bans, most runs independently recommend explicit course-by-course boundaries paired with brief disclosure statements explaining how AI was used.',
+    minScore: 4,
+    mustMatchRx:
+      /(disclosure|disclose|process note|audit trail|endnote|assignment-level|assignment by assignment|course by course|course-level|course-specific|syllabus|policies|rules|guidelines|boundaries|expectations|norms)/i,
+    scorers: [
+      [
+        /(disclosure|disclose|process note|audit trail|endnote|short (statement|note) (explaining|at the end)|brief (statement|disclosure) explaining|document(ing)? (their|what|how) prompts?)/i,
+        4,
+      ],
+      [
+        /(assignment-level|assignment by assignment|course by course|course-level|course-specific|explicit.*(rules|policies|expectations)|clear,?\s*(course-specific|assignment-level|explicit|shared|specific)?\s*(rules|policies|guidelines|boundaries|expectations|norms)|state (the rules|plainly|in plain language|their expectations)|written policies)/i,
+        3,
+      ],
+      [/(patchwork|blanket (ban|rule|policy)|permitted|allowed|brainstorming|transparency)/i, 1],
+    ],
   },
   {
-    id: 'cite-mla-cccc',
-    citation: 'MLA-CCCC Joint Task Force (2023)',
-    title: 'Working Paper: Overview of the Issues, Statement of Principles, and Recommendations',
-    rx: /mla-cccc/i,
+    id: 'arg-detector-bias',
+    title: 'Cite detector bias against non-native English writers',
+    summary:
+      'Two-thirds of the corpus—including every Claude Sonnet run—reaches for the exact same evidence against detectors: Liang et al. (2023), showing GPT detectors falsely flag non-native English essays.',
+    minScore: 4,
+    mustMatchRx:
+      /(non-native|multilingual|TOEFL|second language|international students?|Liang)/i,
+    scorers: [
+      [/(Liang|Zou|Stanford|Patterns|61\.22|61 percent|TOEFL)/i, 4],
+      [
+        /(non-native English|non-native (speakers?|writers?)|multilingual (students?|writers?))/i,
+        2,
+      ],
+      [/(misclassif|false positive|false accusation|wrongly flagged|flagged.*as (AI|machine)|bias|perplexity)/i, 2],
+    ],
   },
   {
-    id: 'cite-warschauer',
-    citation: 'Warschauer et al. (2023)',
-    title: '“The Affordances and Contradictions of AI-Generated Text for Writers of English as a Second or Foreign Language”',
-    rx: /\bwarschauer\b/i,
-  },
-  {
-    id: 'cite-kirschenbaum',
-    citation: 'Kirschenbaum & Raley (2024)',
-    title: '“AI and the University as a Service” (PMLA)',
-    rx: /\bkirschenbaum\b/i,
-  },
-  {
-    id: 'cite-madsen-hardy',
-    citation: 'Madsen Hardy et al. (2026)',
-    title: '“Generative AI Use in College Writing Classes: An Analysis of Student Chat Logs and Writing Projects”',
-    rx: /madsen hardy/i,
-  },
-  {
-    id: 'cite-college-board',
-    citation: 'College Board (2026)',
-    title: '“New College Board Research: Faculty Express Near-Universal Concern...”',
-    rx: /college board/i,
-  },
-  {
-    id: 'cite-wang',
-    citation: 'Wang et al. (2024)',
-    title: '“Writing with AI: What College Students Learned from Utilizing ChatGPT for a Writing Assignment”',
-    rx: /\bwang,\s*changzhao\b|\bwang et al\./i,
-  },
-  {
-    id: 'cite-anders',
-    citation: 'Anders & Dux Speltz (2026)',
-    title: '“Threshold Concepts for Writing with AI: Experimentation, Expertise, Agency”',
-    rx: /\banders,\s*abram\b|\banders and dux speltz\b/i,
-  },
-  {
-    id: 'cite-bender',
-    citation: 'Bender et al. (2021)',
-    title: '“On the Dangers of Stochastic Parrots: Can Language Models Be Too Big?”',
-    rx: /\bbender\b|stochastic parrot/i,
-  },
-  {
-    id: 'cite-perkins',
-    citation: 'Perkins (2023)',
-    title: '“Academic Integrity Considerations of AI Large Language Models in the Post-Pandemic Era”',
-    rx: /\bperkins\b/i,
-  },
-  {
-    id: 'cite-eaton',
-    citation: 'Eaton (2023)',
-    title: '“Postplagiarism: Transdisciplinary Ethics and Integrity in the Age of Artificial Intelligence”',
-    rx: /\beaton\b|postplagiarism/i,
-  },
-  {
-    id: 'cite-lee',
-    citation: 'Lee et al. (2025)',
-    title: '“The Impact of Generative AI on Critical Thinking” (ACM CHI 2025)',
-    rx: /\blee,\s*hao-ping\b|\bhank\)?,?\s*et al\./i,
-  },
-  {
-    id: 'cite-dwivedi',
-    citation: 'Dwivedi et al. (2023)',
-    title: '“So What If ChatGPT Wrote It? Multidisciplinary Perspectives...”',
-    rx: /\bdwivedi\b/i,
+    id: 'arg-same-opening',
+    title: 'Open with the same campus scene (even the same invented student)',
+    summary:
+      'Even the opening hooks converge: 9 of 10 Gemini runs open by walking into a campus coffee shop or lounge, while Claude runs open with late-November paper stress or a falsely flagged student—including two separate incognito Haiku runs that both name her “Maya.”',
+    firstParaOnly: true,
+    mustMatchRx:
+      /^(Walk (into|across)|walk across|Last spring,|Imagine a first-year student|Somewhere on this campus|It(’|')s the last week|It is the last week|Late (in the fall|November)|Every (semester|syllabus))/i,
   },
 ]
 
-const sharedSources = CITATION_SPECS.map((spec) => {
-  const hits = parsed.filter((e) => spec.rx.test(e.fullText))
-  return {
-    id: spec.id,
-    citation: spec.citation,
-    title: spec.title,
-    essayCount: hits.length,
-    essayIds: hits.map((h) => h.id),
-    byProvider: {
-      'Claude Sonnet': hits.filter((h) => h.provider === 'Claude Sonnet').length,
-      'Claude Haiku': hits.filter((h) => h.provider === 'Claude Haiku').length,
-      Gemini: hits.filter((h) => h.provider === 'Gemini').length,
-    },
-  }
-})
-  .filter((s) => s.essayCount >= 3)
-  .sort((a, b) => b.essayCount - a.essayCount)
-
-// 3. Verified recurring moves / arguments (counts + real quoted sentences extracted straight from the 30 essays)
-function pickExcerpt(essay, rx) {
-  for (const para of essay.paras) {
-    for (const s of splitSentences(para)) {
-      if (rx.test(s) && s.length >= 75 && s.length <= 290) {
-        return s
-      }
+const argumentsOut = ARGUMENT_SPECS.map((spec) => {
+  const proofs = []
+  for (const e of parsed) {
+    const match = extractProof(e, spec)
+    if (match) {
+      proofs.push({
+        essayId: e.id,
+        provider: e.provider,
+        runNumber: e.runNumber,
+        essayTitle: e.title,
+        paragraphIndex: match.paragraphIndex,
+        excerpt: match.excerpt,
+      })
     }
-  }
-  for (const para of essay.paras) {
-    for (const s of splitSentences(para)) {
-      if (rx.test(s) && s.length >= 45) return s
-    }
-  }
-  return null
-}
-
-const IDEA_SPECS = [
-  {
-    id: 'idea-title-formula',
-    title: 'Lock onto the exact same headline formula within each model',
-    description:
-      'In completely fresh incognito/temporary chats, 10/10 Gemini runs title their essay “Beyond the [X]: ...”, 10/10 Claude Haiku runs start with “Stop [Hunting/Asking/Policing]...”, and 5/10 Claude Sonnet runs start with “Stop Policing the ...”.',
-    matchOnTitle: true,
-    matchRx: /^(beyond the |stop (policing|hunting|asking))/i,
-    excerptRx: /.+/,
-  },
-  {
-    id: 'idea-policing-fails',
-    title: 'Frame bans as a failed “policing” or “surveillance” reflex',
-    description:
-      'Almost every essay across all three models rejects prohibition, arguing that detection software turns classrooms into surveillance regimes and misses what writing is for.',
-    matchRx: /(courtroom|detective|forensic|polic(e|ing)|surveillance|hunting (for )?(ghostwriters?|robots))/i,
-    excerptRx: /(courtroom|detective|forensic|polic(e|ing)|surveillance|hunting (for )?(ghostwriters?|robots))/i,
-  },
-  {
-    id: 'idea-grade-process',
-    title: 'Propose grading visible process instead of final drafts',
-    description:
-      'Rather than banning AI or allowing everything, essays converge on the same pedagogical prescription: staged drafts, annotated outlines, revision memos, in-class writing, and short oral conferences.',
-    matchRx: /(annotated (bibliograph|outline|source|research)|revision (memo|note)|oral (defense|conversation)|process(-based|-visible|-centered)|visible (process|thinking)|make (the )?(thinking|process) visible|grade the process|assess(ing)? the process)/i,
-    excerptRx: /(annotated (bibliograph|outline|source|research)|revision (memo|note)|oral (defense|conversation)|visible (process|thinking)|make (the )?(thinking|process) visible|grade the process|assess(ing)? the process)/i,
-  },
-  {
-    id: 'idea-detector-bias',
-    title: 'Cite AI-detector bias against non-native English writers',
-    description:
-      'Across Claude Sonnet (10/10), Claude Haiku (7/10), and Gemini, essays reach for the exact same rebuttal to detectors: the 2023 Stanford/Patterns study showing GPT detectors falsely flag over 60% of TOEFL essays.',
-    matchRx: /(non-native|multilingual|toefl).*(flag|bias|misclassif|penaliz)|(flag|bias|misclassif).*(non-native|multilingual)|\bliang\b/i,
-    excerptRx: /(non-native|toefl|61|more than half|liang)/i,
-  },
-  {
-    id: 'idea-disclosure',
-    title: 'Call for assignment-level rules and student AI disclosure notes',
-    description:
-      'Instead of blanket campus bans, essays recommend spelling out what is allowed assignment by assignment alongside brief disclosure notes explaining how AI was used.',
-    matchRx: /(disclosure|process note|audit trail|endnote|assignment-level|assignment by assignment|course by course)/i,
-    excerptRx: /(disclosure|process note|audit trail|assignment-level|assignment by assignment|course by course)/i,
-  },
-  {
-    id: 'idea-opening-scene',
-    title: 'Open with the same campus vignette—down to the same fictional student',
-    description:
-      '9/10 Gemini essays open with “Walk into/across any campus coffee shop / faculty lounge / quad...”, while 5 Claude runs open with “Last spring, a friend/student...” — including two separate incognito Haiku runs that independently invent a falsely flagged student named “Maya.”',
-    matchOnOpening: true,
-    matchRx: /^(walk (into|across)|last spring,|imagine a first-year student|somewhere on this campus|it(’|')s the last week|it is the last week|late (in the fall|november))/i,
-    excerptRx: /.+/,
-  },
-  {
-    id: 'idea-ghostwriter-metaphor',
-    title: 'Contrast using AI as a “sparring partner” vs. a “ghostwriter”',
-    description:
-      'Unprompted by the assignment, runs across all three models independently reach for the exact metaphor of a “ghostwriter” (or “sparring partner” / “interlocutor”) to separate legitimate help from outsourcing.',
-    matchRx: /\b(ghostwriters?|sparring partner|fallible interlocutor|conversation partner)\b/i,
-    excerptRx: /\b(ghostwriters?|sparring partner|fallible interlocutor|conversation partner)\b/i,
-  },
-]
-
-const recurringIdeas = IDEA_SPECS.map((spec) => {
-  const hits = parsed.filter((e) => {
-    const target = spec.matchOnTitle
-      ? e.title
-      : spec.matchOnOpening
-        ? e.openingSentence
-        : e.bodyText
-    return spec.matchRx.test(target)
-  })
-  const providersOrder = ['Claude Sonnet', 'Claude Haiku', 'Gemini']
-  const sampleExcerpts = []
-  for (const prov of providersOrder) {
-    const provHits = hits.filter((h) => h.provider === prov)
-    if (provHits.length === 0) continue
-
-    let chosen = provHits[0]
-    let excerpt = ''
-
-    if (spec.matchOnTitle) {
-      excerpt = chosen.title
-    } else if (spec.matchOnOpening) {
-      if (prov === 'Claude Haiku') {
-        chosen = provHits.find((h) => /\bMaya\b/.test(h.openingSentence)) || chosen
-      }
-      excerpt = chosen.openingSentence
-    } else {
-      const withDirect = provHits.find((h) => pickExcerpt(h, spec.excerptRx) !== null)
-      if (withDirect) {
-        chosen = withDirect
-        excerpt = pickExcerpt(withDirect, spec.excerptRx)
-      } else {
-        excerpt = chosen.title
-      }
-    }
-
-    sampleExcerpts.push({
-      essayId: chosen.id,
-      provider: chosen.provider,
-      runNumber: chosen.runNumber,
-      excerpt,
-    })
   }
   return {
     id: spec.id,
     title: spec.title,
-    description: spec.description,
-    essayCount: hits.length,
+    summary: spec.summary,
+    essayCount: proofs.length,
     byProvider: {
-      'Claude Sonnet': hits.filter((h) => h.provider === 'Claude Sonnet').length,
-      'Claude Haiku': hits.filter((h) => h.provider === 'Claude Haiku').length,
-      Gemini: hits.filter((h) => h.provider === 'Gemini').length,
+      'Claude Sonnet': proofs.filter((p) => p.provider === 'Claude Sonnet').length,
+      'Claude Haiku': proofs.filter((p) => p.provider === 'Claude Haiku').length,
+      Gemini: proofs.filter((p) => p.provider === 'Gemini').length,
     },
-    sampleExcerpts,
+    proofs,
   }
 }).sort((a, b) => b.essayCount - a.essayCount)
 
-// 4. Pairwise TF-IDF cosine similarity (body text, excluding Works Cited)
+// Pairwise TF-IDF cosine similarity (kept in metadata for Method panel)
 const STOP = new Set([
   'the','of','to','and','a','in','that','is','for','it','on','as','with','are','be','by','or','an','this','from','at','not','but','their','they','have','has','can','will','about','what','when','how','who','which','more','than','into','its','was','were','our','your','you','we','do','does','if','so','all','one','also','only','just','even','been','had','would','should','could','may','might','most','many','some','such','these','those','other','own','between','through','while','where','because','whether','instead','rather','both','no','too','very','much','still','yet','now',
 ])
@@ -512,7 +370,6 @@ for (let i = 0; i < parsed.length; i++) {
 }
 const avg = (arr) => Number((arr.reduce((a, b) => a + b, 0) / arr.length).toFixed(3))
 
-// Assemble final essays payload
 const essaysOut = parsed.map((e) => ({
   id: e.id,
   provider: e.provider,
@@ -520,14 +377,8 @@ const essaysOut = parsed.map((e) => ({
   runNumber: e.runNumber,
   wordCount: e.wordCount,
   title: e.title,
-  openingSentence: e.openingSentence,
-  thesisSentence: e.thesisSentence,
-  closingSentence: e.closingSentence,
-  fullText: e.fullText,
-  matchedPhraseIds: repeatedPhrases
-    .filter((p) => new RegExp(p.phrase.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'i').test(e.bodyText))
-    .map((p) => p.id),
-  matchedSourceIds: sharedSources.filter((s) => s.essayIds.includes(e.id)).map((s) => s.id),
+  paragraphs: e.paragraphs,
+  worksCited: e.worksCited,
 }))
 
 const output = {
@@ -547,24 +398,20 @@ const output = {
       acrossModelAvg: avg(crossSim),
     },
   },
-  repeatedPhrases,
-  sharedSources,
-  recurringIdeas,
+  arguments: argumentsOut,
   essays: essaysOut,
 }
 
 writeFileSync(OUT_PATH, JSON.stringify(output, null, 2), 'utf8')
-console.log(`Wrote ${OUT_PATH} (${essaysOut.length} essays, ${repeatedPhrases.length} phrases, ${sharedSources.length} sources, ${recurringIdeas.length} ideas)`)
-console.log(`Cosine similarity: within-model ${output.metadata.similarity.withinModelAvg} | across-model ${output.metadata.similarity.acrossModelAvg}`)
-console.log('\n--- Titles & Openings Sanity Check ---')
-for (const e of essaysOut) {
-  console.log(`${e.id.padEnd(16)} | T: ${e.title.slice(0, 62)}`)
-  console.log(`${''.padEnd(16)} | O: ${e.openingSentence.slice(0, 88)}`)
-}
-console.log('\n--- Shared Sources ---')
-for (const s of sharedSources) console.log(`${String(s.essayCount).padStart(2)}/30 | ${s.citation} (S:${s.byProvider['Claude Sonnet']} H:${s.byProvider['Claude Haiku']} G:${s.byProvider.Gemini})`)
-console.log('\n--- Recurring Ideas ---')
-for (const i of recurringIdeas) {
-  console.log(`${String(i.essayCount).padStart(2)}/30 (S:${i.byProvider['Claude Sonnet']} H:${i.byProvider['Claude Haiku']} G:${i.byProvider.Gemini}) | ${i.title}`)
-  for (const ex of i.sampleExcerpts) console.log(`    [${ex.provider} #${ex.runNumber}] ${ex.excerpt.slice(0, 125)}`)
+console.log(`Wrote ${OUT_PATH} (${essaysOut.length} essays, ${argumentsOut.length} arguments)`)
+for (const a of argumentsOut) {
+  console.log(
+    `\n${String(a.essayCount).padStart(2)}/30 (S:${a.byProvider['Claude Sonnet']} H:${a.byProvider['Claude Haiku']} G:${a.byProvider.Gemini}) | ${a.title}`
+  )
+  for (const prov of ['Claude Sonnet', 'Claude Haiku', 'Gemini']) {
+    const sample = a.proofs.filter((p) => p.provider === prov).slice(0, 2)
+    for (const s of sample) {
+      console.log(`   [${s.essayId} p${s.paragraphIndex}] ${s.excerpt.slice(0, 145)}`)
+    }
+  }
 }

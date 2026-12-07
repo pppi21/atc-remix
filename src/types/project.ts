@@ -67,36 +67,22 @@ export type ModelProvider = 'Claude Sonnet' | 'Claude Haiku' | 'Gemini'
 
 export type ProviderCounts = Record<ModelProvider, number>
 
-export interface RepeatedPhrase {
-  id: string
-  phrase: string
-  category: 'title' | 'opening' | 'evidence' | 'framing'
-  essayCount: number
-  providers: ModelProvider[]
-  byProvider: ProviderCounts
+export interface ArgumentProof {
+  essayId: string
+  provider: ModelProvider
+  runNumber: number
+  essayTitle: string
+  paragraphIndex: number
+  excerpt: string
 }
 
-export interface SharedSource {
-  id: string
-  citation: string
-  title: string
-  essayCount: number
-  essayIds: string[]
-  byProvider: ProviderCounts
-}
-
-export interface RecurringIdea {
+export interface RepeatedArgument {
   id: string
   title: string
-  description: string
+  summary: string
   essayCount: number
   byProvider: ProviderCounts
-  sampleExcerpts: Array<{
-    essayId: string
-    provider: ModelProvider
-    runNumber: number
-    excerpt: string
-  }>
+  proofs: ArgumentProof[]
 }
 
 export interface CorpusEssay {
@@ -106,12 +92,8 @@ export interface CorpusEssay {
   runNumber: number
   wordCount: number
   title: string
-  openingSentence: string
-  thesisSentence: string
-  closingSentence: string
-  fullText: string
-  matchedPhraseIds: string[]
-  matchedSourceIds: string[]
+  paragraphs: string[]
+  worksCited: string[]
 }
 
 export interface CorpusMetadata {
@@ -132,8 +114,6 @@ export interface CorpusMetadata {
 
 export interface CorpusData {
   metadata: CorpusMetadata
-  repeatedPhrases: RepeatedPhrase[]
-  sharedSources: SharedSource[]
-  recurringIdeas: RecurringIdea[]
+  arguments: RepeatedArgument[]
   essays: CorpusEssay[]
 }
