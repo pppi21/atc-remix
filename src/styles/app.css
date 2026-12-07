@@ -971,29 +971,32 @@ button {
   color: var(--text-muted);
 }
 
-.provider-badge {
-  display: inline-block;
-  font-family: var(--font-mono);
-  font-size: 0.71rem;
+.model-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 0.84rem;
   font-weight: 600;
-  padding: 2px 6px;
-  border-radius: 3px;
+  color: var(--text);
   white-space: nowrap;
 }
 
-.provider-sonnet {
-  background: #f4f4f5;
-  color: #18181b;
+.provider-logo {
+  display: block;
+  flex-shrink: 0;
 }
 
-.provider-haiku {
-  background: #f5f3ff;
-  color: #5b21b6;
+.method-models {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
 }
 
-.provider-gemini {
-  background: #eff6ff;
-  color: #1d4ed8;
+.drawer-model-row {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
 }
 
 .btn-ghost-active {

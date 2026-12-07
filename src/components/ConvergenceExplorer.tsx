@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useId, useRef, useState } from 'react'
 import { ChevronLeft, ChevronRight, Info, X } from 'lucide-react'
 import rawCorpus from '../data/corpus.json'
 import type { CorpusData, CorpusEssay, ModelProvider } from '../types/project'
@@ -6,10 +6,61 @@ import type { CorpusData, CorpusEssay, ModelProvider } from '../types/project'
 const CORPUS = rawCorpus as CorpusData
 const PROVIDERS: readonly ModelProvider[] = ['Claude Sonnet', 'Claude Haiku', 'Gemini']
 
-function providerKey(provider: ModelProvider): string {
-  if (provider === 'Claude Sonnet') return 'sonnet'
-  if (provider === 'Claude Haiku') return 'haiku'
-  return 'gemini'
+function exactModelName(provider: ModelProvider): string {
+  if (provider === 'Claude Sonnet') return 'Sonnet 5.5'
+  if (provider === 'Claude Haiku') return 'Haiku 5.5'
+  return 'Hydrogen 4'
+}
+
+function ProviderLogo({ provider }: { provider: ModelProvider }) {
+  const gradId = useId()
+  if (provider === 'Gemini') {
+    return (
+      <svg
+        className="provider-logo"
+        viewBox="0 0 24 24"
+        width="15"
+        height="15"
+        aria-hidden="true"
+      >
+        <defs>
+          <linearGradient id={gradId} x1="0%" y1="0%" x2="100%" y2="100%">
+            <stop offset="0%" stopColor="#1C7DF7" />
+            <stop offset="55%" stopColor="#6C73F7" />
+            <stop offset="100%" stopColor="#A970FF" />
+          </linearGradient>
+        </defs>
+        <path
+          fill={`url(#${gradId})`}
+          d="M12 1C12 8.2 8.2 12 1 12c7.2 0 11 3.8 11 11 0-7.2 3.8-11 11-11-7.2 0-11-3.8-11-11Z"
+        />
+      </svg>
+    )
+  }
+
+  return (
+    <svg
+      className="provider-logo"
+      viewBox="0 0 24 24"
+      width="15"
+      height="15"
+      aria-hidden="true"
+    >
+      <path
+        fill="#D97757"
+        d="M4.709 15.955l4.72-2.647.08-.23-.08-.128H9.2l-.79-.048-2.698-.073-2.339-.097-2.266-.122-.571-.121L0 11.784l.055-.352.48-.321.686.06 1.52.103 2.278.158 1.652.097 2.449.255h.389l.055-.157-.134-.098-.103-.097-2.358-1.596-2.552-1.688-1.336-.972-.724-.491-.364-.462-.158-1.008.656-.722.881.06.225.061.893.686 1.908 1.476 2.491 1.833.365.304.145-.103.019-.073-.164-.274-1.355-2.446-1.446-2.49-.644-1.032-.17-.619a2.97 2.97 0 01-.104-.729L6.283.134 6.696 0l.996.134.42.364.62 1.414 1.002 2.229 1.555 3.03.456.898.243.832.091.255h.158V9.01l.128-1.706.237-2.095.23-2.695.08-.76.376-.91.747-.492.584.28.48.685-.067.444-.286 1.851-.559 2.903-.364 1.942h.212l.243-.242.985-1.306 1.652-2.064.73-.82.85-.904.547-.431h1.033l.76 1.129-.34 1.166-1.064 1.347-.881 1.142-1.264 1.7-.79 1.36.073.11.188-.02 2.856-.606 1.543-.28 1.841-.315.833.388.091.395-.328.807-1.969.486-2.309.462-3.439.813-.042.03.049.061 1.549.146.662.036h1.622l3.02.225.79.522.474.638-.079.485-1.215.62-1.64-.389-3.829-.91-1.312-.329h-.182v.11l1.093 1.068 2.006 1.81 2.509 2.33.127.578-.322.455-.34-.049-2.205-1.657-.851-.747-1.926-1.62h-.128v.17l.444.649 2.345 3.522.122 1.08-.17.353-.608.213-.668-.122-1.374-1.925-1.415-2.167-1.143-1.943-.14.08-.674 7.254-.316.37-.729.28-.607-.461-.322-.747.322-1.476.389-1.924.315-1.53.286-1.9.17-.632-.012-.042-.14.018-1.434 1.967-2.18 2.945-1.726 1.845-.414.164-.717-.37.067-.662.401-.589 2.388-3.036 1.44-1.882.93-1.086-.006-.158h-.055L4.132 18.56l-1.13.146-.487-.456.061-.746.231-.243 1.908-1.312-.006.006z"
+      />
+    </svg>
+  )
+}
+
+function ModelLabel({ provider }: { provider: ModelProvider }) {
+  return (
+    <span className="model-label">
+      <ProviderLogo provider={provider} />
+      <span>{exactModelName(provider)}</span>
+    </span>
+  )
 }
 
 interface DrawerState {
@@ -55,7 +106,7 @@ export function ConvergenceExplorer() {
   return (
     <section className="workbench-shell" aria-label="Piece 1: 30 AI Essays Repeated Arguments">
       <div className="workbench-header">
-        <h3 className="workbench-title">30 AI Essays {'\u00b7'} 3 Models</h3>
+        <h3 className="workbench-title">3 Models {'\u00b7'} 10 Essays Each</h3>
         <div className="workbench-header-actions">
           <button
             type="button"
@@ -72,11 +123,11 @@ export function ConvergenceExplorer() {
       {methodOpen && (
         <div className="method-panel">
           <div className="method-meta-row">
-            <span>
-              <strong>Models (10 stateless runs each):</strong>{' '}
-              {CORPUS.metadata.models
-                .map((m) => `${m.provider} (${m.modelId})`)
-                .join(' · ')}
+            <span className="method-models">
+              <strong>Models (10 stateless runs each):</strong>
+              {PROVIDERS.map((p) => (
+                <ModelLabel key={p} provider={p} />
+              ))}
             </span>
           </div>
           <p className="method-note">{CORPUS.metadata.promptNote}</p>
@@ -117,11 +168,10 @@ export function ConvergenceExplorer() {
           <div className="proof-columns">
             {PROVIDERS.map((provider) => {
               const items = activeArg.proofs.filter((p) => p.provider === provider)
-              const pKey = providerKey(provider)
               return (
                 <div key={provider} className="proof-col">
                   <div className="proof-col-header">
-                    <span className={`provider-badge provider-${pKey}`}>{provider}</span>
+                    <ModelLabel provider={provider} />
                     <span className="mono-tag">{items.length}/10</span>
                   </div>
 
@@ -168,12 +218,13 @@ export function ConvergenceExplorer() {
           >
             <div className="drawer-header">
               <div>
-                <span className={`provider-badge provider-${providerKey(drawer.essay.provider)}`}>
-                  {drawer.essay.provider} {'\u00b7'} Run #{drawer.essay.runNumber} of 10
-                </span>
+                <div className="drawer-model-row">
+                  <ModelLabel provider={drawer.essay.provider} />
+                  <span className="mono-tag">Run #{drawer.essay.runNumber} of 10</span>
+                </div>
                 <h4 className="drawer-title">{drawer.essay.title}</h4>
                 <p className="drawer-sub">
-                  {drawer.essay.modelId} {'\u00b7'} {drawer.essay.wordCount.toLocaleString()} words
+                  {drawer.essay.wordCount.toLocaleString()} words
                 </p>
               </div>
               <button

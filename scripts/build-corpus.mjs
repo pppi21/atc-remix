@@ -189,9 +189,9 @@ if (parsed.length !== 30) {
 const ARGUMENT_SPECS = [
   {
     id: 'arg-policing-fails',
-    title: 'Reject bans and AI detectors as a failed policing strategy',
+    title: 'Reject bans, policing, and unreliable AI detectors',
     summary:
-      'Every model lands on the same middle-ground critique: blanket bans and AI-detection software turn classrooms into surveillance regimes and fail to protect learning.',
+      'Across all three models, essays argue against bans and policing with AI detectors, calling detection tools unreliable and warning that they wrongly flag student work.',
     minScore: 3,
     mustMatchRx:
       /(detector|detection|polic(e|ing)|surveillance|prohibition|blanket ban|outright ban|suspicion|witch hunt|chase ghosts)/i,
@@ -212,9 +212,9 @@ const ARGUMENT_SPECS = [
   },
   {
     id: 'arg-writing-is-thinking',
-    title: 'Define writing as a process for thinking, not just a finished paper',
+    title: 'Define writing as a thinking process, not just a finished product',
     summary:
-      'Across all three models, essays repeat the same core defense of college writing: its purpose is discovering what you think through drafting, so outsourcing prose skips the learning.',
+      'Across all three models, essays argue that writing is a process for thinking through ideas and struggle, and that outsourcing drafting to AI means outsourcing the thinking and learning.',
     minScore: 4,
     mustMatchRx:
       /(writing|essay|composition|drafting|paragraph|struggle|thinking|reasoning|cognitive|mode of learning)/i,
@@ -232,9 +232,9 @@ const ARGUMENT_SPECS = [
   },
   {
     id: 'arg-grade-process',
-    title: 'Propose grading the visible writing process instead of final drafts',
+    title: 'Propose grading the visible writing process, not just the final product',
     summary:
-      'Nearly every run prescribes the exact same assignment redesign: requiring proposals, annotated sources, staged drafts, revision reflections, in-class writing, and short oral check-ins.',
+      'Most runs recommend the same change to assignments: making the writing process visible through drafts, annotated work, in-class writing, and reflections rather than grading only a final product.',
     minScore: 4,
     mustMatchRx:
       /(process|drafts?|annotated|revision|in-class|conferences?|oral|outlines?|checkpoints?)/i,
@@ -252,9 +252,9 @@ const ARGUMENT_SPECS = [
   },
   {
     id: 'arg-policies-disclosure',
-    title: 'Recommend assignment-level AI rules and student disclosure notes',
+    title: 'Recommend clear assignment policies and AI disclosure',
     summary:
-      'Instead of campus-wide bans, most runs independently recommend explicit course-by-course boundaries paired with brief disclosure statements explaining how AI was used.',
+      'Rather than vague rules or bans, most runs recommend clear, transparent policies for each course or assignment—spelling out what AI uses like brainstorming are allowed and asking students to disclose how they used it.',
     minScore: 4,
     mustMatchRx:
       /(disclosure|disclose|process note|audit trail|endnote|assignment-level|assignment by assignment|course by course|course-level|course-specific|syllabus|policies|rules|guidelines|boundaries|expectations|norms)/i,
@@ -274,7 +274,7 @@ const ARGUMENT_SPECS = [
     id: 'arg-detector-bias',
     title: 'Cite detector bias against non-native English writers',
     summary:
-      'Two-thirds of the corpus—including every Claude Sonnet run—reaches for the exact same evidence against detectors: Liang et al. (2023), showing GPT detectors falsely flag non-native English essays.',
+      'Over two-thirds of the corpus—including every Sonnet 5.5 run—warns that AI detectors misclassify or flag essays by non-native English writers as AI-generated, with 18 runs citing the same Liang et al. study.',
     minScore: 4,
     mustMatchRx:
       /(non-native|multilingual|TOEFL|second language|international students?|Liang)/i,
@@ -289,9 +289,9 @@ const ARGUMENT_SPECS = [
   },
   {
     id: 'arg-same-opening',
-    title: 'Open with the same campus scene (even the same invented student)',
+    title: 'Open with the same campus scene (even the same student name)',
     summary:
-      'Even the opening hooks converge: 9 of 10 Gemini runs open by walking into a campus coffee shop or lounge, while Claude runs open with late-November paper stress or a falsely flagged student—including two separate incognito Haiku runs that both name her “Maya.”',
+      'Even the opening paragraphs converge: 9 of 10 Hydrogen 4 runs start with “Walk into” or “walk across” a campus space (five of them a coffee shop), while Sonnet 5.5 and Haiku 5.5 runs repeatedly open with “Last spring” or a student getting an email that an AI detector flagged their essay—including two separate Haiku 5.5 runs that both introduce “a student I’ll call Maya.”',
     firstParaOnly: true,
     mustMatchRx:
       /^(Walk (into|across)|walk across|Last spring,|Imagine a first-year student|Somewhere on this campus|It(’|')s the last week|It is the last week|Late (in the fall|November)|Every (semester|syllabus))/i,
