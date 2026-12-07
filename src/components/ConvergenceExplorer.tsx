@@ -91,7 +91,6 @@ export function ConvergenceExplorer() {
       <div className="arg-list" role="tablist" aria-label="Repeated arguments across 30 essays">
         {CORPUS.arguments.map((arg) => {
           const selected = activeArg?.id === arg.id
-          const pct = Math.round((arg.essayCount / CORPUS.metadata.totalEssays) * 100)
           return (
             <button
               key={arg.id}
@@ -102,13 +101,8 @@ export function ConvergenceExplorer() {
               onClick={() => setSelectedArgId(arg.id)}
             >
               <span className="arg-row-title">{arg.title}</span>
-              <span className="arg-row-metric">
-                <span className="arg-bar-track" aria-hidden="true">
-                  <span className="arg-bar-fill" style={{ width: `${pct}%` }} />
-                </span>
-                <span className="mono-tag arg-row-count">
-                  {arg.essayCount}/{CORPUS.metadata.totalEssays}
-                </span>
+              <span className="mono-tag arg-row-count">
+                {arg.essayCount}/{CORPUS.metadata.totalEssays}
               </span>
             </button>
           )
