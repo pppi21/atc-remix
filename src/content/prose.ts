@@ -42,7 +42,7 @@ export const PROSE_SLOTS: Record<string, ProseSlotData> = {
   piece2Setup: {
     id: 'piece2Setup',
     sectionLabel: 'Section 2 · Introducing the Decision Tree',
-    heading: 'Every word is a fork in the road',
+    heading: 'Writing as a Decision Tree',
     targetWords: 165,
     simplePlaceholder: 'A brief explanation of writing as a decision tree and how the live next-word prediction demo below works will go here.',
     purposeNote: 'Bridge from your ATC essay’s decision-tree & "fast-forward" metaphor into the live demo.',
@@ -58,7 +58,7 @@ Try it below: type a few sentences yourself, or press Tab to let a small local l
   bridgeLearning: {
     id: 'bridgeLearning',
     sectionLabel: 'Section 3 · What Fast-Forwarding Actually Costs',
-    heading: 'The work you skip is the part that teaches',
+    heading: 'How Fast-Forwarding Affects Learning',
     targetWords: 130,
     simplePlaceholder: 'A discussion of what fast-forwarding skips in the writing process and what the research says about learning and originality will go here.',
     purposeNote: 'Unpack what the reader just saw in the tree and tie in the research.',
@@ -73,7 +73,7 @@ Try it below: type a few sentences yourself, or press Tab to let a small local l
   piece1Setup: {
     id: 'piece1Setup',
     sectionLabel: 'Section 4 · Framing the 30-Essay Experiment',
-    heading: 'Thirty runs, one ghostwriter',
+    heading: 'Thirty Essays from the Same Prompt',
     targetWords: 130,
     simplePlaceholder: 'An introduction to the 30-essay AI convergence experiment will go here.',
     purposeNote: 'Briefly explain the Piece 1 method before the student explores the 30 essays.',
@@ -88,7 +88,7 @@ To test this on the models students actually use, I gave the same college writin
   closingTakeaway: {
     id: 'closingTakeaway',
     sectionLabel: 'Section 5 · What You Keep When You Choose',
-    heading: 'What stays yours',
+    heading: 'Research, Bans, and Using AI to Learn',
     targetWords: 510,
     simplePlaceholder: 'A closing takeaway on deciding when to use AI versus making your own choices on the page will go here.',
     purposeNote: 'Close for students—practical, honest, not a ban speech.',
