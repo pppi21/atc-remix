@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { Maximize2, Minimize2, RotateCcw, ZoomIn, ZoomOut } from 'lucide-react'
+import { FastForward, Maximize2, Minimize2, RotateCcw, ZoomIn, ZoomOut } from 'lucide-react'
 import { PIECE_2_STARTER } from '../content/prose'
 import { localLlmEngine, type PredictionRequestHandle } from '../data/localLlmEngine'
 import {
@@ -462,10 +462,25 @@ export function DecisionTreeWorkbench() {
     <section className="workbench-shell" aria-label="Piece 2: Interactive Decision Tree">
       <div className="workbench-header">
         <h3 className="workbench-title">{PIECE_2_STARTER.topicLabel}</h3>
-        <button type="button" className="btn-ghost" onClick={handleClear}>
-          <RotateCcw size={13} aria-hidden="true" />
-          Clear
-        </button>
+        <div className="workbench-header-actions">
+          <button
+            type="button"
+            className="btn-secondary btn-sm"
+            disabled={!ghostSuffix}
+            onClick={() => {
+              handleAcceptTab()
+              textareaRef.current?.focus()
+            }}
+            title="Accept the AI's suggested continuation (or press Tab)"
+          >
+            <FastForward size={13} aria-hidden="true" />
+            Fast-forward
+          </button>
+          <button type="button" className="btn-ghost" onClick={handleClear}>
+            <RotateCcw size={13} aria-hidden="true" />
+            Clear
+          </button>
+        </div>
       </div>
 
       {/* Plain Google Docs / Notepad Composer (text color only, zero word boxes) */}
