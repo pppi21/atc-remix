@@ -10,9 +10,10 @@ const LazyBenchmarkPage = lazy(() =>
 )
 
 export function App() {
-  const isSpikeMode =
-    typeof window !== 'undefined' &&
-    new URLSearchParams(window.location.search).get('spike') === '1'
+  const params =
+    typeof window !== 'undefined' ? new URLSearchParams(window.location.search) : null
+  const isSpikeMode = params?.get('spike') === '1'
+  const showGuides = params?.get('guides') === '1'
 
   const [citationsOpen, setCitationsOpen] = useState(false)
 
@@ -27,21 +28,21 @@ export function App() {
   return (
     <div className="page-shell">
       <main className="main-content">
-        <ProseSlot slot={PROSE_SLOTS.heroHook} showGuides={true} />
-        <ProseSlot slot={PROSE_SLOTS.piece2Setup} showGuides={true} />
+        <ProseSlot slot={PROSE_SLOTS.heroHook} showGuides={showGuides} />
+        <ProseSlot slot={PROSE_SLOTS.piece2Setup} showGuides={showGuides} />
 
         <div id="piece-2" className="wide-band">
           <DecisionTreeWorkbench />
         </div>
 
-        <ProseSlot slot={PROSE_SLOTS.bridgeLearning} showGuides={true} />
-        <ProseSlot slot={PROSE_SLOTS.piece1Setup} showGuides={true} />
+        <ProseSlot slot={PROSE_SLOTS.bridgeLearning} showGuides={showGuides} />
+        <ProseSlot slot={PROSE_SLOTS.piece1Setup} showGuides={showGuides} />
 
         <div id="piece-1" className="wide-band">
           <ConvergenceExplorer />
         </div>
 
-        <ProseSlot slot={PROSE_SLOTS.closingTakeaway} showGuides={true} />
+        <ProseSlot slot={PROSE_SLOTS.closingTakeaway} showGuides={showGuides} />
 
         <section id="works-cited" className="prose-column citations-section">
           <button
